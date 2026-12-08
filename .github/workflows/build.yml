@@ -24,6 +24,14 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: gradle :app:assembleDebug --no-daemon
+      - name: Verify APK signature, package and size
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          test "$(stat -c%s "$APK")" -le 52428800
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
+          sha256sum "$APK"
       - uses: actions/upload-artifact@v4
         with:
           name: PocketAgent-debug
