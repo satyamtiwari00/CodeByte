@@ -6,6 +6,12 @@ A lightweight native Android coding workspace inspired by modern AI coding assis
 
 **Status:** Early development preview; physical-device testing is pending.
 
+## v0.2 development work
+
+The Android UI adapts the [Astryx Neutral](https://github.com/meta/astryx/tree/main/packages/themes/neutral) semantic color tokens and component conventions. Astryx does not yet ship Android bindings, so this is a native adaptation, not the official React package. See [third-party notices](THIRD_PARTY_NOTICES.md).
+
+Added persistent conversation history (last 60 messages, stored in app-private storage), request cancellation, workspace search, ZIP export, current/proposed file review, backups before agent edits, and atomic file writes. The CI checks APK signing and a 50 MiB size ceiling, then runs an Android API 35 emulator installation/launch smoke test. The new version is not a stable production release until it is tested.
+
 ## Current capabilities
 
 - Agent, Plan and Ask modes
