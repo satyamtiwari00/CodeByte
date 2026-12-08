@@ -1,0 +1,26 @@
+# Pocket Agent
+
+A lightweight native Android coding workspace inspired by modern AI coding assistants. Bring your own compatible model API; no Termux or desktop installation is required.
+
+## Current capabilities
+
+- Agent, Plan and Ask modes
+- Local project file explorer and code editing
+- AI-proposed file changes with explicit approval
+- Configurable HTTPS API endpoint and model ID
+- Android Keystore encrypted API key storage
+- Static HTML preview (scripts and network access disabled)
+
+## Install a development build
+
+Open [GitHub Actions](https://github.com/satyamtiwari00/PocketAgent/actions), choose a successful **Build Android APK** run and download its PocketAgent-debug artifact. Extract the APK and install it on a compatible Android device. Debug builds are for testing; device compatibility and API connectivity still require verification.
+
+## Build
+
+Requires JDK 17, Gradle 8.9 and Android SDK 35. Run `gradle :app:assembleDebug`. The repository includes a GitHub Actions build workflow.
+
+## Privacy and limitations
+
+Your configured AI provider receives prompts and selected workspace excerpts after approval. Do not include credentials or confidential files in prompts or project files. Use only providers you are eligible to use. No API key is bundled. This is an early MVP, not a complete Claude Code or Codex replacement. Terminal execution, MCP and autonomous multi-step coding are not implemented.
+
+Pocket Agent is independent and is not affiliated with Anthropic or OpenAI.
