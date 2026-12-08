@@ -2,6 +2,10 @@
 
 A lightweight native Android coding workspace inspired by modern AI coding assistants. Bring your own compatible model API; no Termux or desktop installation is required.
 
+[**Download Android Preview (APK)**](https://github.com/satyamtiwari00/PocketAgent/releases/download/v0.1-preview/PocketAgent-v0.1-preview.apk) · [Release notes and checksum](https://github.com/satyamtiwari00/PocketAgent/releases/tag/v0.1-preview)
+
+**Status:** Early development preview; physical-device testing is pending.
+
 ## Current capabilities
 
 - Agent, Plan and Ask modes
