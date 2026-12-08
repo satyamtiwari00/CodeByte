@@ -1,4 +1,4 @@
-# Pocket Agent
+# CodeByte
 
 A lightweight native Android coding workspace inspired by modern AI coding assistants. Bring your own compatible model API; no Termux or desktop installation is required.
 
@@ -6,7 +6,7 @@ A lightweight native Android coding workspace inspired by modern AI coding assis
 
 **Status:** Early development preview; physical-device testing is pending.
 
-## v0.2 development work
+## v0.2 development work (formerly PocketAgent)
 
 The Android UI adapts the [Astryx Neutral](https://github.com/meta/astryx/tree/main/packages/themes/neutral) semantic color tokens and component conventions. Astryx does not yet ship Android bindings, so this is a native adaptation, not the official React package. See [third-party notices](THIRD_PARTY_NOTICES.md).
 
@@ -33,4 +33,4 @@ Requires JDK 17, Gradle 8.9 and Android SDK 35. Run `gradle :app:assembleDebug`.
 
 Your configured AI provider receives prompts and selected workspace excerpts after approval. Do not include credentials or confidential files in prompts or project files. Use only providers you are eligible to use. No API key is bundled. This is an early MVP, not a complete Claude Code or Codex replacement. Terminal execution, MCP and autonomous multi-step coding are not implemented.
 
-Pocket Agent is independent and is not affiliated with Anthropic or OpenAI.
+CodeByte is independent and is not affiliated with Anthropic or OpenAI.
