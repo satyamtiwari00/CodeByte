@@ -6,7 +6,13 @@ A lightweight native Android coding workspace inspired by modern AI coding assis
 
 **Status:** Early development preview; physical-device testing is pending.
 
-## v0.2 development work (formerly PocketAgent)
+## v0.3 development work (formerly PocketAgent)
+
+CodeByte adds separate local projects and per-project history, lightweight syntax highlighting, project instructions via `SKILL.md`, and a bounded agent loop with read-only file listing, reading and search. AI file writes still require explicit approval. The CI pipeline publishes versioned preview APKs only after signature, size and emulator launch/UI checks pass. Full terminal execution, MCP, Git synchronization, multi-agent orchestration and permanent signing are future work.
+
+[All CodeByte releases](https://github.com/satyamtiwari00/PocketAgent/releases)
+
+## v0.2 development work
 
 The Android UI adapts the [Astryx Neutral](https://github.com/meta/astryx/tree/main/packages/themes/neutral) semantic color tokens and component conventions. Astryx does not yet ship Android bindings, so this is a native adaptation, not the official React package. See [third-party notices](THIRD_PARTY_NOTICES.md).
 
