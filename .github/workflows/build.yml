@@ -61,4 +61,41 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: adb install dist/app-debug.apk && adb shell am start -W -n com.pocketagent.app/.MainActivity && sleep 3 && adb shell pidof com.pocketagent.app
+          script: |
+            adb install dist/app-debug.apk
+            adb shell am start -W -n com.pocketagent.app/.MainActivity
+            sleep 3
+            adb shell pidof com.pocketagent.app
+            adb shell uiautomator dump /sdcard/codebyte-ui.xml
+            adb pull /sdcard/codebyte-ui.xml ui.xml
+            grep -q 'CodeByte' ui.xml
+            grep -q 'Projects' ui.xml
+            grep -q 'Settings' ui.xml
+  publish-preview:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build, smoke-test]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: codebyte-preview-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PocketAgent-debug
+          path: dist
+      - name: Publish versioned tested preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          TAG="v0.3-preview-${HEAD_SHA:0:7}"
+          mv dist/app-debug.apk dist/CodeByte-v0.3-preview.apk
+          (cd dist && sha256sum CodeByte-v0.3-preview.apk > SHA256SUMS.txt)
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" dist/CodeByte-v0.3-preview.apk dist/SHA256SUMS.txt \
+              --target "$HEAD_SHA" --title "CodeByte v0.3 Android Preview" --prerelease \
+              --notes "Passed CI compilation, APK signature verification and Android API 35 emulator launch/UI smoke checks. Debug-signed preview; physical-device testing, live model API verification, unrestricted terminal/runtime, MCP and permanent release signing remain pending."
+          fi
