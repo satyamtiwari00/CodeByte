@@ -2,7 +2,7 @@ name: Build Android APK
 on:
   push:
     branches: [main]
-    paths: ['app/**', 'build.gradle', 'settings.gradle', '.github/workflows/build.yml']
+    paths: ['app/**', 'build.gradle', 'settings.gradle', 'server/**', 'scripts/**', '.github/workflows/build.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,7 +27,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle :app:assembleDebug --no-daemon
+      - run: python3 -m unittest -v server.test_codebyte_mcp
+      - run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
       - name: Verify APK signature, package and size
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
@@ -45,6 +46,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: PocketAgent-debug
@@ -61,24 +63,13 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: |
-            adb install dist/app-debug.apk
-            adb shell wm size 1080x2400
-            adb shell wm density 420
-            adb shell input keyevent 224
-            adb shell wm dismiss-keyguard
-            adb shell am start -W -n com.pocketagent.app/.MainActivity
-            adb shell pidof com.pocketagent.app
-            for i in 1 2 3 4 5; do
-              sleep 3
-              adb shell uiautomator dump /sdcard/codebyte-ui.xml && adb pull /sdcard/codebyte-ui.xml ui.xml
-              if grep -q 'CodeByte' ui.xml && grep -q 'Projects' ui.xml && grep -q 'Settings' ui.xml; then break; fi
-            done
-            cat ui.xml
-            adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
-            grep -q 'CodeByte' ui.xml
-            grep -q 'Projects' ui.xml
-            grep -q 'Settings' ui.xml
+          script: bash scripts/emulator-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: CodeByte-emulator-ui
+          path: ui.xml
+          if-no-files-found: ignore
   publish-preview:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [build, smoke-test]
@@ -99,11 +90,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.sha }}
         run: |
-          TAG="v0.3-preview-${HEAD_SHA:0:7}"
-          mv dist/app-debug.apk dist/CodeByte-v0.3-preview.apk
-          (cd dist && sha256sum CodeByte-v0.3-preview.apk > SHA256SUMS.txt)
+          TAG="v0.4.0-preview-${HEAD_SHA:0:7}"
+          mv dist/app-debug.apk dist/CodeByte-v0.4.0-preview.apk
+          (cd dist && sha256sum CodeByte-v0.4.0-preview.apk > SHA256SUMS.txt)
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" dist/CodeByte-v0.3-preview.apk dist/SHA256SUMS.txt \
-              --target "$HEAD_SHA" --title "CodeByte v0.3 Android Preview" --prerelease \
-              --notes "Passed CI compilation, APK signature verification and Android API 35 emulator launch/UI smoke checks. Debug-signed preview; physical-device testing, live model API verification, unrestricted terminal/runtime, MCP and permanent release signing remain pending."
+            gh release create "$TAG" dist/CodeByte-v0.4.0-preview.apk dist/SHA256SUMS.txt \
+              --target "$HEAD_SHA" --title "CodeByte v0.4.0 Android Preview" --prerelease \
+              --notes "Adds MCP Streamable HTTP, a companion workspace server, HTTPS REST connectors, JSON plugins, parallel agents, and model adapters for OpenAI-compatible, Anthropic and Gemini APIs. Passed CI unit tests, APK signature and size checks, and Android API 35 emulator UI checks. Debug-signed preview. Physical Android devices and live provider credentials were outside these checks."
           fi

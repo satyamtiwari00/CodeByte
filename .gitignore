@@ -10,3 +10,5 @@ local.properties
 *.keystore
 *.pem
 *.key
+
+__pycache__/

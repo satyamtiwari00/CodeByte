@@ -1,42 +1,68 @@
 # CodeByte
 
-A lightweight native Android coding workspace inspired by modern AI coding assistants. Bring your own compatible model API; no Termux or desktop installation is required.
+CodeByte is a native Android coding workspace with local projects, AI-assisted editing, and configurable model APIs. Open [GitHub Releases](https://github.com/satyamtiwari00/CodeByte/releases) for the current Android preview APK and its SHA-256 checksum.
 
-[**Download Android Preview (APK)**](https://github.com/satyamtiwari00/PocketAgent/releases/download/v0.1-preview/PocketAgent-v0.1-preview.apk) · [Release notes and checksum](https://github.com/satyamtiwari00/PocketAgent/releases/tag/v0.1-preview)
+## Use CodeByte
 
-**Status:** Early development preview; physical-device testing is pending.
+1. Open **Settings** and select an API format. Enter a base URL, model ID, and API key if your provider requires one.
+2. Open **Projects** to create or switch local workspaces. Under **Files**, import, edit, or search project files, or export a workspace ZIP.
+3. Use **Agent** for proposed changes, **Plan** to discuss an implementation, and **Ask** to inspect or explain a project. Review proposed file changes before applying them.
+4. Open **Tools** to add connectors, enable a plugin, or run parallel agents. The model receives data from the approved session. The app stores model and connector credentials in app-private storage encrypted with Android Keystore.
 
-## v0.3 development work (formerly PocketAgent)
+### Model APIs
 
-CodeByte adds separate local projects and per-project history, lightweight syntax highlighting, project instructions via `SKILL.md`, and a bounded agent loop with read-only file listing, reading and search. AI file writes still require explicit approval. The CI pipeline publishes versioned preview APKs only after signature, size and emulator launch/UI checks pass. Full terminal execution, MCP, Git synchronization, multi-agent orchestration and permanent signing are future work.
+| Format | Example base URL | Authentication | Streaming |
+| --- | --- | --- | --- |
+| OpenAI-compatible Chat Completions | `https://integrate.api.nvidia.com/v1` | Bearer API key, when required | Available |
+| Anthropic Messages | `https://api.anthropic.com/v1` | API key via `x-api-key` | Available |
+| Gemini generateContent | `https://generativelanguage.googleapis.com/v1beta` | API key via `x-goog-api-key` | JSON response |
 
-[All CodeByte releases](https://github.com/satyamtiwari00/PocketAgent/releases)
+Enter a model ID available to your API account. Compatible gateways must support text chat with the adapter’s request shape. Provider account access, credits, and model availability come from the provider.
 
-## v0.2 development work
+### Connectors and MCP
 
-The Android UI adapts the [Astryx Neutral](https://github.com/meta/astryx/tree/main/packages/themes/neutral) semantic color tokens and component conventions. Astryx does not yet ship Android bindings, so this is a native adaptation, not the official React package. See [third-party notices](THIRD_PARTY_NOTICES.md).
+- **MCP over Streamable HTTP.** Add the server’s HTTPS endpoint and an optional bearer token. Browse its tools, inspect input schemas, and send JSON arguments from Tools. Enable one MCP server to expose its catalog in an Agent session. CodeByte displays the destination and arguments for approval before each proposed tool call.
+- **REST.** Save an HTTPS endpoint with optional bearer authentication and send GET or JSON POST requests. The GitHub preset starts with the GitHub repository API. Inspect a connector result before attaching it to your next conversation.
+- **Companion MCP server.** The Python server exposes a read-only workspace listing and file reader. It supports stdio for desktop MCP clients and loopback Streamable HTTP with a bearer token. To use it from Android, put an HTTPS reverse proxy in front of the loopback listener and connect to the proxy’s `/mcp` URL.
 
-Added persistent conversation history (last 60 messages, stored in app-private storage), request cancellation, workspace search, ZIP export, current/proposed file review, backups before agent edits, and atomic file writes. The CI checks APK signing and a 50 MiB size ceiling, then runs an Android API 35 emulator installation/launch smoke test. The new version is not a stable production release until it is tested.
+```bash
+python3 server/codebyte_mcp.py --workspace /path/to/project
+# Set CODEBYTE_MCP_TOKEN in the server environment before starting HTTP mode.
+python3 server/codebyte_mcp.py --workspace /path/to/project --http-port 8095
+```
 
-## Current capabilities
+### Parallel agents and plugins
 
-- Agent, Plan and Ask modes
-- Local project file explorer and code editing
-- AI-proposed file changes with explicit approval
-- Configurable HTTPS API endpoint and model ID
-- Android Keystore encrypted API key storage
-- Static HTML preview (scripts and network access disabled)
+**Run parallel agents** launches up to three read-only specialists using the selected model, followed by a coordinator that incorporates their results. Only the coordinator proposes edits or MCP calls. The default roles are Planner, Reviewer, and Maintainer.
 
-## Install a development build
+Under **Tools → Add plugin manifest**, paste a version 1 manifest, save it, and enable it. A manifest can supply coordinator guidance, up to three specialist roles, or both. The app reads declarations and instructions from the manifest.
 
-Open [GitHub Actions](https://github.com/satyamtiwari00/PocketAgent/actions), choose a successful **Build Android APK** run and download its PocketAgent-debug artifact. Extract the APK and install it on a compatible Android device. Debug builds are for testing; device compatibility and API connectivity still require verification.
+```json
+{
+  "version": 1,
+  "id": "review-project",
+  "name": "Project Review",
+  "instructions": "Include the shortest manual verification steps.",
+  "roles": [
+    {
+      "name": "Reviewer",
+      "instructions": "Check existing code for regression risks and suggest concrete tests."
+    }
+  ]
+}
+```
 
-## Build
+## Build and release
 
-Requires JDK 17, Gradle 8.9 and Android SDK 35. Run `gradle :app:assembleDebug`. The repository includes a GitHub Actions build workflow.
+Requires JDK 17, Gradle 8.9, and Android SDK 35.
 
-## Privacy and limitations
+```bash
+python3 -m unittest -v server.test_codebyte_mcp
+gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
+```
 
-Your configured AI provider receives prompts and selected workspace excerpts after approval. Do not include credentials or confidential files in prompts or project files. Use only providers you are eligible to use. No API key is bundled. This is an early MVP, not a complete Claude Code or Codex replacement. Terminal execution, MCP and autonomous multi-step coding are not implemented.
+GitHub Actions runs the unit suites, verifies the APK’s signature and size, and checks the app’s Integrations screen on an API 35 emulator before publishing a debug-signed preview with its checksum. A preview signed with a different key may require a fresh install. Export your workspace first if Android requires uninstalling an older build.
 
-CodeByte is independent and is not affiliated with Anthropic or OpenAI.
+The current preview covers MCP tools over HTTPS with bearer authentication, declarative plugins, and local file editing. Native Git clone/push, device terminal execution, MCP OAuth and local stdio inside Android, and stable release signing are outside this preview. The companion server runs separately.
+
+The app is independent and is not affiliated with the supported API providers. See [third-party notices](THIRD_PARTY_NOTICES.md) for the Astryx-inspired Android interface.

@@ -1,0 +1,165 @@
+package com.pocketagent.app;
+
+import java.io.IOException;
+import java.net.URI;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.IntConsumer;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+final class ModelGateway {
+    static final String[] FORMATS = {"OpenAI-compatible", "Anthropic Messages", "Gemini generateContent"};
+
+    static final class Profile {
+        final int format;
+        final String base;
+        final String model;
+        final String key;
+        final boolean stream;
+
+        Profile(int format, String base, String model, String key, boolean stream) {
+            this.format = format >= 0 && format < FORMATS.length ? format : 0;
+            this.base = base;
+            this.model = model;
+            this.key = key;
+            this.stream = stream;
+        }
+    }
+
+    static final class Request {
+        final URI endpoint;
+        final Map<String, String> headers;
+        final JSONObject body;
+
+        Request(URI endpoint, Map<String, String> headers, JSONObject body) {
+            this.endpoint = endpoint;
+            this.headers = headers;
+            this.body = body;
+        }
+    }
+
+    static String complete(Profile profile, JSONArray messages, ApiTransport.RequestGroup group,
+                           IntConsumer progress) throws Exception {
+        Request request = encode(profile, messages);
+        return ApiTransport.request(request.endpoint, "POST", request.headers, request.body.toString(), group,
+                (input, type, response) -> {
+                    if (!ApiTransport.isEventStream(type)) {
+                        return extract(profile.format, new JSONObject(ApiTransport.utf8(input, 1_000_000)));
+                    }
+                    StringBuilder result = new StringBuilder();
+                    long[] lastUpdate = {0};
+                    ApiTransport.events(input, group, event -> {
+                        if ("[DONE]".equals(event)) return true;
+                        JSONObject packet = new JSONObject(event);
+                        if (packet.has("error") || "error".equals(packet.optString("type"))) {
+                            throw new IOException("Model stream returned an error");
+                        }
+                        result.append(streamText(profile.format, packet));
+                        long now = System.nanoTime();
+                        if (now - lastUpdate[0] > 250_000_000L) {
+                            progress.accept(result.length());
+                            lastUpdate[0] = now;
+                        }
+                        return false;
+                    });
+                    if (result.length() == 0) throw new IOException("Empty model response");
+                    return result.toString();
+                });
+    }
+
+    static Request encode(Profile profile, JSONArray messages) throws Exception {
+        String base = ApiTransport.https(profile.base).toString().replaceAll("/+$", "");
+        if (profile.model.isEmpty() || profile.model.length() > 200) throw new IOException("Enter a model ID");
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Content-Type", "application/json; charset=utf-8");
+        headers.put("Accept", profile.stream ? "text/event-stream, application/json" : "application/json");
+        JSONObject body = new JSONObject();
+        if (profile.format == 0) {
+            if (!profile.key.isEmpty()) headers.put("Authorization", "Bearer " + profile.key);
+            return new Request(URI.create(base + "/chat/completions"), headers,
+                    body.put("model", profile.model).put("messages", messages)
+                            .put("max_tokens", 4096).put("stream", profile.stream));
+        }
+
+        StringBuilder system = new StringBuilder();
+        JSONArray turns = new JSONArray();
+        for (int i = 0; i < messages.length(); i++) {
+            JSONObject message = messages.getJSONObject(i);
+            String role = message.getString("role");
+            String content = message.getString("content");
+            if ("system".equals(role)) {
+                if (system.length() > 0) system.append("\n\n");
+                system.append(content);
+            } else if (profile.format == 1) {
+                turns.put(message);
+            } else {
+                turns.put(new JSONObject().put("role", "assistant".equals(role) ? "model" : "user")
+                        .put("parts", new JSONArray().put(new JSONObject().put("text", content))));
+            }
+        }
+        if (profile.format == 1) {
+            if (!profile.key.isEmpty()) headers.put("x-api-key", profile.key);
+            headers.put("anthropic-version", "2023-06-01");
+            if (system.length() > 0) body.put("system", system.toString());
+            return new Request(URI.create(base + "/messages"), headers,
+                    body.put("model", profile.model).put("messages", turns).put("max_tokens", 4096)
+                            .put("stream", profile.stream));
+        }
+        String model = profile.model.startsWith("models/") ? profile.model.substring(7) : profile.model;
+        if (!model.matches("[A-Za-z0-9_.-]+")) throw new IOException("Invalid Gemini model ID");
+        if (!profile.key.isEmpty()) headers.put("x-goog-api-key", profile.key);
+        if (system.length() > 0) {
+            body.put("system_instruction", new JSONObject().put("parts",
+                    new JSONArray().put(new JSONObject().put("text", system.toString()))));
+        }
+        return new Request(URI.create(base + "/models/" + model + ":generateContent"), headers,
+                body.put("contents", turns).put("generationConfig", new JSONObject().put("maxOutputTokens", 4096)));
+    }
+
+    static String extract(int format, JSONObject packet) throws Exception {
+        String content;
+        if (format == 0) {
+            content = packet.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+                    .optString("content", "");
+        } else if (format == 1) {
+            content = textParts(packet.optJSONArray("content"));
+        } else {
+            content = geminiText(packet);
+        }
+        if (content.isEmpty() || content.equals("null")) throw new IOException("Provider returned no text");
+        return content;
+    }
+
+    static String streamText(int format, JSONObject packet) {
+        if (format == 2) return geminiText(packet);
+        if (format == 1) return "content_block_delta".equals(packet.optString("type"))
+                ? text(packet.optJSONObject("delta"), "text") : "";
+        JSONArray choices = packet.optJSONArray("choices");
+        JSONObject first = choices == null ? null : choices.optJSONObject(0);
+        return first == null ? "" : text(first.optJSONObject("delta"), "content");
+    }
+
+    private static String geminiText(JSONObject packet) {
+        JSONArray candidates = packet.optJSONArray("candidates");
+        JSONObject first = candidates == null ? null : candidates.optJSONObject(0);
+        JSONObject content = first == null ? null : first.optJSONObject("content");
+        return content == null ? "" : textParts(content.optJSONArray("parts"));
+    }
+
+    private static String textParts(JSONArray parts) {
+        StringBuilder output = new StringBuilder();
+        if (parts == null) return "";
+        for (int i = 0; i < parts.length(); i++) {
+            JSONObject part = parts.optJSONObject(i);
+            if (part != null && !part.optBoolean("thought")) output.append(text(part, "text"));
+        }
+        return output.toString();
+    }
+
+    private static String text(JSONObject value, String key) {
+        return value == null || value.isNull(key) ? "" : value.optString(key, "");
+    }
+
+    private ModelGateway() {}
+}
