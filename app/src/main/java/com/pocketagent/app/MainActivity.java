@@ -89,10 +89,13 @@ public class MainActivity extends Activity {
     root.requestApplyInsets();
 
     LinearLayout header = horizontal();
-    TextView mark = title("C", 21);
-    mark.setTextColor(accent);
-    mark.setGravity(Gravity.CENTER);
-    mark.setBackground(shape(palette.selected, 0, 13));
+    ImageView mark = new ImageView(this);
+    mark.setId(R.id.codebyte_header_logo);
+    mark.setImageResource(R.drawable.codebyte_mark);
+    mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    mark.setPadding(dp(3), dp(3), dp(3), dp(3));
+    mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    mark.setBackground(shape(getColor(R.color.codebyte_icon_background), 0, 12));
     header.addView(mark, new LinearLayout.LayoutParams(dp(40), dp(40)));
     TextView brand = title("CodeByte", 20);
     brand.setContentDescription("CodeByte");

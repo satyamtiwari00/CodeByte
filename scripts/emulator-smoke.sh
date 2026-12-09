@@ -35,6 +35,38 @@ subprocess.run(["adb", "shell", "input", "tap", str((left + right) // 2), str((t
 PYTHON
 }
 
+brand_check=$(mktemp -d)
+trap 'rm -rf "$brand_check"' EXIT
+cat > "$brand_check/CheckBrand.java" <<'JAVA'
+import java.io.File;
+import javax.imageio.ImageIO;
+
+class CheckBrand {
+    public static void main(String[] args) throws Exception {
+        var screenshot = ImageIO.read(new File(args[0]));
+        int mintPixels = 0;
+        for (int y = 0; y < screenshot.getHeight() / 8; y++) {
+            for (int x = 0; x < screenshot.getWidth() / 4; x++) {
+                int pixel = screenshot.getRGB(x, y);
+                int red = (pixel >> 16) & 255;
+                int green = (pixel >> 8) & 255;
+                int blue = pixel & 255;
+                if (Math.abs(red - 106) <= 4 && Math.abs(green - 245) <= 4 && Math.abs(blue - 185) <= 4) {
+                    mintPixels++;
+                }
+            }
+        }
+        if (mintPixels < 250) throw new AssertionError("CodeByte logo was not visible in the app header");
+        System.out.println("CodeByte brand verified in " + args[1] + " theme");
+    }
+}
+JAVA
+
+check_brand() {
+  adb exec-out screencap -p > "$brand_check/header.png"
+  java "$brand_check/CheckBrand.java" "$brand_check/header.png" "$1"
+}
+
 dump_ui 'content-desc="CodeByte"'
 adb shell pidof com.pocketagent.app
 grep -Fq 'Projects' ui.xml
@@ -66,8 +98,10 @@ tap_label 'Settings'
 dump_ui 'text="Model providers"'
 tap_label 'Light'
 dump_ui 'content-desc="Light theme selected"'
+check_brand Light
 tap_label 'Dark'
 dump_ui 'content-desc="Dark theme selected"'
+check_brand Dark
 tap_label 'System'
 dump_ui 'content-desc="System theme selected"'
 tap_label 'Browse provider presets'

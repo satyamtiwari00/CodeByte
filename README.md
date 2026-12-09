@@ -1,5 +1,7 @@
 # CodeByte
 
+<img src="docs/assets/codebyte-logo.webp" width="144" height="144" alt="CodeByte logo">
+
 **An Android coding workspace with AI agents, local projects, and support for your own model API.**
 
 [![Android preview build](https://github.com/satyamtiwari00/CodeByte/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/satyamtiwari00/CodeByte/actions/workflows/build.yml)

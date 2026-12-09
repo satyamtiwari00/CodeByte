@@ -35,7 +35,8 @@ jobs:
           test -s "$APK"
           test "$(stat -c%s "$APK")" -le 52428800
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee badging.txt
+          grep -F 'ic_launcher.xml' badging.txt
           sha256sum "$APK"
       - uses: actions/upload-artifact@v4
         with:
@@ -90,11 +91,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.sha }}
         run: |
-          TAG="v0.6.0-preview-${HEAD_SHA:0:7}"
-          mv dist/app-debug.apk dist/CodeByte-v0.6.0-preview.apk
-          (cd dist && sha256sum CodeByte-v0.6.0-preview.apk > SHA256SUMS.txt)
+          TAG="v0.6.1-preview-${HEAD_SHA:0:7}"
+          mv dist/app-debug.apk dist/CodeByte-v0.6.1-preview.apk
+          (cd dist && sha256sum CodeByte-v0.6.1-preview.apk > SHA256SUMS.txt)
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" dist/CodeByte-v0.6.0-preview.apk dist/SHA256SUMS.txt \
-              --target "$HEAD_SHA" --title "CodeByte v0.6.0 Android Preview" --prerelease \
-              --notes "Adds System/Light/Dark themes, full-screen provider settings, up to ten parallel specialist agents, workflow and editor profiles from plugins, OpenCode Console and Kimi presets, and an OpenAI Responses adapter. Passed unit tests, APK checks, and Android API 35 emulator UI checks. Debug-signed preview. Physical devices and live provider credentials remain unverified."
+            gh release create "$TAG" dist/CodeByte-v0.6.1-preview.apk dist/SHA256SUMS.txt \
+              --target "$HEAD_SHA" --title "CodeByte v0.6.1 Android Preview" --prerelease \
+              --notes "Replaces the generic app mark with the supplied mint-green CodeByte logo in the Android launcher and app header. Passed unit tests, APK checks, and Android API 35 emulator UI checks. Debug-signed preview. Physical devices and live provider credentials remain unverified."
           fi
