@@ -40,7 +40,11 @@ adb shell pidof com.pocketagent.app
 grep -Fq 'Projects' ui.xml
 tap_label 'Tools'
 dump_ui 'text="Integrations"'
-grep -Fq 'Run parallel agents' ui.xml
+dump_ui 'Parallel specialists · 0'
+tap_label 'Parallel specialists · 0'
+dump_ui 'text="10"'
+tap_label '10'
+dump_ui 'Parallel specialists · 10'
 grep -Fq 'Add MCP or REST connector' ui.xml
 tap_label 'Browse connector catalog'
 dump_ui 'text="Connector catalog"'
@@ -60,7 +64,19 @@ adb shell input keyevent 4
 dump_ui 'text="Integrations"'
 tap_label 'Settings'
 dump_ui 'text="Model providers"'
+tap_label 'Light'
+dump_ui 'content-desc="Light theme selected"'
+tap_label 'Dark'
+dump_ui 'content-desc="Dark theme selected"'
+tap_label 'System'
+dump_ui 'content-desc="System theme selected"'
 tap_label 'Browse provider presets'
 dump_ui 'text="Provider presets"'
 grep -Fq 'OpenRouter Free Models Router' ui.xml
 grep -Fq 'DeepSeek' ui.xml
+tap_label 'Search providers'
+adb shell input text Kimi
+dump_ui 'text="Kimi (Moonshot)"'
+tap_label 'Kimi (Moonshot)'
+dump_ui 'text="Provider profile"'
+grep -Fq 'Save and use' ui.xml

@@ -22,7 +22,27 @@ final class AgentTeam {
         return new JSONArray()
                 .put(role("Planner", "Outline the smallest workable implementation and locate relevant code."))
                 .put(role("Reviewer", "Identify likely regressions, edge cases, and concrete verification steps."))
-                .put(role("Maintainer", "Check backward compatibility and how best to reuse the existing design."));
+                .put(role("Maintainer", "Check backward compatibility and how best to reuse the existing design."))
+                .put(role("Test designer", "Suggest regression tests and concrete acceptance criteria."))
+                .put(role("Mobile reviewer", "Check narrow screens, keyboard handling, and interrupted sessions."))
+                .put(role("Accessibility reviewer", "Review touch targets, contrast, focus, and screen reader behavior."))
+                .put(role("Performance reviewer", "Identify unnecessary work and suggest practical measurements."))
+                .put(role("Data reviewer", "Check input validation, migration, and consistency when writes fail."))
+                .put(role("Release reviewer", "Check deployment, configuration, and verification requirements."))
+                .put(role("Documentation reviewer", "Check how a user discovers and completes the requested workflow."));
+    }
+
+    static JSONArray select(JSONArray configured, int count) throws Exception {
+        JSONArray roles = new JSONArray();
+        java.util.Set<String> names = new java.util.HashSet<>();
+        JSONArray defaults = defaultRoles();
+        for (JSONArray candidates : new JSONArray[]{configured, defaults}) {
+            for (int i = 0; i < candidates.length() && roles.length() < count; i++) {
+                JSONObject role = candidates.getJSONObject(i);
+                if (names.add(role.getString("name").toLowerCase(java.util.Locale.ROOT))) roles.put(role);
+            }
+        }
+        return roles;
     }
 
     private static JSONObject role(String label, String instructions) throws Exception {
@@ -31,7 +51,7 @@ final class AgentTeam {
 
     static JSONArray run(JSONArray roles, Worker worker, Progress progress, ApiTransport.RequestGroup group)
             throws Exception {
-        if (roles.length() < 1 || roles.length() > 3) throw new IllegalArgumentException("Select 1–3 agents");
+        if (roles.length() < 1 || roles.length() > AgentWorkflow.MAX_WORKERS) throw new IllegalArgumentException("Select 1–10 agents");
         ExecutorService pool = Executors.newFixedThreadPool(roles.length());
         ExecutorCompletionService<Result> completed = new ExecutorCompletionService<>(pool);
         List<Result> ordered = new ArrayList<>();
@@ -45,7 +65,7 @@ final class AgentTeam {
                 completed.submit(() -> {
                     group.check();
                     try {
-                        return new Result(index, label, Extensions.clip(worker.complete(instructions), 6000), true);
+                        return new Result(index, label, Extensions.clip(worker.complete(instructions), 2400), true);
                     } catch (Exception error) {
                         group.check();
                         return new Result(index, label, "Worker could not complete this task.", false);

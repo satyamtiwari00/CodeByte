@@ -20,6 +20,7 @@ final class ProviderSettings {
     private final MainActivity app;
     private final List<JSONObject> profiles = new ArrayList<>();
     private String selected = "";
+    private boolean child;
 
     ProviderSettings(MainActivity app) {
         this.app = app;
@@ -74,36 +75,96 @@ final class ProviderSettings {
                 item.optString("key"), item.optBoolean("stream", true), custom);
     }
 
-    void show() {
+    private LinearLayout screen(String heading, boolean childScreen) {
+        child = childScreen;
         app.page = "Settings";
         app.shell();
+        if (childScreen) app.body.addView(app.button("‹ Settings", this::show));
+        app.body.addView(app.title(heading, 26));
         ScrollView scroll = new ScrollView(app);
+        scroll.setFillViewport(true);
         LinearLayout contents = app.vertical();
+        contents.setPadding(0, app.dp(6), 0, app.dp(12));
         scroll.addView(contents);
         app.body.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        contents.addView(app.title("Model providers", 24));
+        return contents;
+    }
+
+    boolean back() {
+        if (!child) return false;
+        show();
+        return true;
+    }
+
+    void show() {
+        LinearLayout contents = screen("Settings", false);
+        contents.addView(app.title("Appearance", 17));
+        LinearLayout options = app.horizontal();
+        for (String label : new String[]{"System", "Light", "Dark"}) {
+            boolean active = app.appearance.equals(label);
+            android.widget.Button choice = app.button(label, () -> app.changeAppearance(label));
+            choice.setContentDescription(label + (active ? " theme selected" : " theme"));
+            choice.setSelected(active);
+            choice.setEnabled(!app.busy);
+            if (active) {
+                choice.setTextColor(app.accent);
+                choice.setBackground(app.shape(app.palette.selected, app.line, 12));
+            }
+            app.addWeighted(options, choice, label.equals("Dark") ? 0 : 5);
+        }
+        contents.addView(options);
+        app.gap(contents, 18);
+        contents.addView(app.title("Model providers", 19));
         if (app.busy) {
-            contents.addView(app.caption("Return to Agent to stop the running session before switching models."));
+            contents.addView(app.caption("Stop the running session to change providers or appearance."));
             return;
         }
         for (JSONObject item : profiles) {
-            String label = item.optString("name") + (item.optString("id").equals(selected) ? " · active" : "");
-            contents.addView(app.button(label, () -> profileActions(item)));
+            boolean active = item.optString("id").equals(selected);
+            android.widget.Button row = app.button(item.optString("name") + (active ? " · active" : "")
+                    + "\n" + item.optString("model"), () -> profileActions(item));
+            row.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+            row.setMinLines(2);
+            contents.addView(row);
+            app.gap(contents, 6);
         }
-        contents.addView(app.button("Browse provider presets", this::presets));
+        contents.addView(app.primary("Browse provider presets", this::presets));
+        app.gap(contents, 7);
         contents.addView(app.button("Add custom provider", () -> edit(null, null)));
-        contents.addView(app.caption("Keys are encrypted with Android Keystore. Select a model allowed by your API account."));
+        contents.addView(app.caption("API keys are stored separately for each profile."));
+        app.gap(contents, 18);
+        contents.addView(app.title("Agent workflows", 19));
+        contents.addView(app.button("Configure workflows", app.integrations::show));
     }
 
     private void presets() {
-        List<JSONObject> providers = app.integrations.capabilities("providers");
-        String[] names = providers.stream().map(item -> item.optString("name")).toArray(String[]::new);
-        if (names.length == 0) {
-            app.toast("No provider presets");
-            return;
-        }
-        new AlertDialog.Builder(app).setTitle("Provider presets")
-                .setItems(names, (dialog, which) -> edit(null, providers.get(which))).show();
+        LinearLayout contents = screen("Provider presets", true);
+        EditText search = app.field("", "Search providers");
+        search.setSingleLine(true);
+        contents.addView(search);
+        app.gap(contents, 8);
+        LinearLayout results = app.vertical();
+        contents.addView(results);
+        List<JSONObject> presets = app.integrations.capabilities("providers");
+        Runnable filter = () -> {
+            String query = search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            results.removeAllViews();
+            for (JSONObject provider : presets) {
+                String name = provider.optString("name");
+                if (!name.toLowerCase(java.util.Locale.ROOT).contains(query)) continue;
+                android.widget.Button row = app.button(name, () -> edit(null, provider));
+                row.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+                results.addView(row);
+                app.gap(results, 6);
+            }
+            if (results.getChildCount() == 0) results.addView(app.caption("No providers match"));
+        };
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) { filter.run(); }
+            @Override public void afterTextChanged(android.text.Editable text) {}
+        });
+        filter.run();
     }
 
     private void profileActions(JSONObject item) {
@@ -140,7 +201,7 @@ final class ProviderSettings {
             return;
         }
         JSONObject fields = preset == null ? new JSONObject() : preset;
-        LinearLayout form = app.vertical();
+        LinearLayout form = screen("Provider profile", true);
         Spinner format = new Spinner(app);
         ArrayAdapter<String> adapters = new ArrayAdapter<>(app, android.R.layout.simple_spinner_item, ModelGateway.FORMATS);
         adapters.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
@@ -162,26 +223,34 @@ final class ProviderSettings {
         JSONObject custom = fields.optJSONObject("custom");
         EditText template = app.field(custom == null ? sample : custom.toString(), "Custom adapter JSON");
         template.setMinLines(4);
+        form.addView(app.caption("Profile name"));
         form.addView(name);
-        form.addView(format);
-        form.addView(url);
+        form.addView(app.caption("Model ID"));
         form.addView(model);
+        form.addView(app.caption("API key"));
         form.addView(token);
-        form.addView(stream);
-        form.addView(template);
+        app.gap(form, 10);
+        LinearLayout connection = app.vertical();
+        connection.setVisibility(preset == null || existing != null ? View.VISIBLE : View.GONE);
+        form.addView(app.button("Connection details", () -> connection.setVisibility(
+                connection.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE)));
+        form.addView(connection);
+        connection.addView(app.caption("API adapter"));
+        connection.addView(format);
+        connection.addView(app.caption("HTTPS endpoint"));
+        connection.addView(url);
+        connection.addView(stream);
+        connection.addView(template);
         format.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View view, int index, long id) {
                 url.setHint(index == 3 ? "Full HTTPS POST endpoint" : "HTTPS API base URL");
                 template.setVisibility(index == 3 ? View.VISIBLE : View.GONE);
-                stream.setVisibility(index < 2 ? View.VISIBLE : View.GONE);
+                stream.setVisibility(ModelGateway.supportsStreaming(index) ? View.VISIBLE : View.GONE);
             }
             @Override public void onNothingSelected(AdapterView<?> parent) {}
         });
-        ScrollView scroll = new ScrollView(app);
-        scroll.addView(form);
-        AlertDialog dialog = new AlertDialog.Builder(app).setTitle("Provider profile").setView(scroll)
-                .setPositiveButton("Save and use", null).setNegativeButton("Cancel", null).show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+        app.gap(form, 12);
+        form.addView(app.primary("Save and use", () -> {
             try {
                 int mode = format.getSelectedItemPosition();
                 String endpoint = url.getText().toString().trim();
@@ -220,12 +289,11 @@ final class ProviderSettings {
                     else profiles.set(slot, existing);
                     throw error;
                 }
-                dialog.dismiss();
                 show();
             } catch (Exception error) {
                 app.toast(error.getMessage());
             }
-        });
+        }));
     }
 
     private void test(JSONObject item) {

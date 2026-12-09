@@ -3,8 +3,53 @@ import android.app.*;import android.os.*;import android.content.*;import android
 import org.json.*;import java.io.*;import java.net.*;import java.nio.charset.StandardCharsets;import java.nio.file.*;import java.util.*;import javax.crypto.*;import javax.crypto.spec.GCMParameterSpec;import java.security.KeyStore;
 public class MainActivity extends Activity {
  LinearLayout root,body; EditText prompt; TextView output; Button send; File workspace; JSONArray history=new JSONArray(); volatile boolean busy=false; final int PICK=12,EXPORT=13; File exporting;
- int bg=AstryxTokens.BODY,fg=AstryxTokens.TEXT,muted=AstryxTokens.SECONDARY,surface=AstryxTokens.SURFACE,line=AstryxTokens.BORDER,accent=AstryxTokens.ACCENT; String page="Agent",mode="Agent"; LinearLayout quick; ScrollView chatScroll; TextView status; AgentSession activeSession; IntegrationsScreen integrations; ProviderSettings providers; android.app.AlertDialog pendingToolApproval; final int EXPORT_PROJECT=14, IMPORT_EXTENSION=15; String projectId="default"; File projectRoot; final int MAX_PROJECTS=20; boolean highlighting=false;
- @Override public void onCreate(Bundle b){super.onCreate(b);projectRoot=new File(getFilesDir(),"projects");projectRoot.mkdirs();projectId=getPreferences(0).getString("project","default");if(!projectId.matches("[A-Za-z0-9_-]{1,40}"))projectId="default";workspace=projectDirectory(projectId);workspace.mkdirs();try{history=new JSONArray(getPreferences(0).getString(historyKey(),"[]"));}catch(Exception ignored){}integrations=new IntegrationsScreen(this);providers=new ProviderSettings(this);home();}
+ int bg, fg, muted, surface, line, accent;
+ AstryxTokens palette;
+ String appearance = "System";
+ String draft = "";
+ String page="Agent",mode="Agent"; LinearLayout quick; ScrollView chatScroll; TextView status; AgentSession activeSession; IntegrationsScreen integrations; ProviderSettings providers; android.app.AlertDialog pendingToolApproval; final int EXPORT_PROJECT=14, IMPORT_EXTENSION=15; String projectId="default"; File projectRoot; final int MAX_PROJECTS=20; boolean highlighting=false;
+ @Override public void onCreate(Bundle state) {
+    appearance = getPreferences(0).getString("appearance", "System");
+    if (!Arrays.asList("System", "Light", "Dark").contains(appearance)) appearance = "System";
+    boolean systemDark = (getResources().getConfiguration().uiMode
+            & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    palette = AstryxTokens.resolve(appearance, systemDark);
+    setTheme(palette.dark ? R.style.CodeByteDark : R.style.CodeByteLight);
+    super.onCreate(state);
+    bg = palette.canvas;
+    fg = palette.text;
+    muted = palette.muted;
+    surface = palette.surface;
+    line = palette.border;
+    accent = palette.accent;
+    projectRoot = new File(getFilesDir(), "projects");
+    projectRoot.mkdirs();
+    projectId = getPreferences(0).getString("project", "default");
+    if (!projectId.matches("[A-Za-z0-9_-]{1,40}")) projectId = "default";
+    workspace = projectDirectory(projectId);
+    workspace.mkdirs();
+    try { history = new JSONArray(getPreferences(0).getString(historyKey(), "[]")); }
+    catch (Exception ignored) {}
+    integrations = new IntegrationsScreen(this);
+    providers = new ProviderSettings(this);
+    if (state != null) {
+        draft = state.getString("draft", "");
+        mode = state.getString("mode", "Agent");
+    }
+    if (state != null && state.getBoolean("settings")) settings();
+    else home();
+ }
+ @Override protected void onSaveInstanceState(Bundle state) {
+    super.onSaveInstanceState(state);
+    state.putString("draft", prompt == null ? draft : prompt.getText().toString());
+    state.putString("mode", mode);
+    state.putBoolean("settings", page.equals("Settings"));
+ }
+ void changeAppearance(String value) {
+    if (appearance.equals(value) || busy) return;
+    if (getPreferences(0).edit().putString("appearance", value).commit()) recreate();
+    else toast("Appearance could not be saved");
+ }
  int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
  android.graphics.drawable.GradientDrawable shape(int color,int border,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));if(border!=0)d.setStroke(dp(1),border);return d;}
  LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);return l;}
@@ -12,7 +57,7 @@ public class MainActivity extends Activity {
  void persistHistory(){while(history.length()>60)history.remove(0);getPreferences(0).edit().putString(historyKey(),history.toString()).apply();}
  File projectDirectory(String id){return id.equals("default")?new File(getFilesDir(),"workspace"):new File(projectRoot,id);}
  String historyKey(){return projectId.equals("default")?"history":"history_"+projectId;}
- void switchProject(String id){if(busy){toast("Stop the current request first");return;}if(!id.matches("[A-Za-z0-9_-]{1,40}")){toast("Use 1–40 letters, numbers, underscores or hyphens");return;}File dest=projectDirectory(id);File[] projects=projectRoot.listFiles();if(!dest.exists()&&projects!=null&&projects.length>=MAX_PROJECTS){toast("Project limit reached");return;}if(!dest.exists()&&!dest.mkdirs()){toast("Unable to create project");return;}persistHistory();integrations.clearAttachment();projectId=id;workspace=dest;getPreferences(0).edit().putString("project",id).apply();try{history=new JSONArray(getPreferences(0).getString(historyKey(),"[]"));}catch(Exception e){history=new JSONArray();}home();}
+ void switchProject(String id){if(busy){toast("Stop the current request first");return;}if(!id.matches("[A-Za-z0-9_-]{1,40}")){toast("Use 1–40 letters, numbers, underscores or hyphens");return;}File dest=projectDirectory(id);File[] projects=projectRoot.listFiles();if(!dest.exists()&&projects!=null&&projects.length>=MAX_PROJECTS){toast("Project limit reached");return;}if(!dest.exists()&&!dest.mkdirs()){toast("Unable to create project");return;}persistHistory();integrations.clearAttachment();draft="";if(prompt!=null)prompt.setText("");projectId=id;workspace=dest;getPreferences(0).edit().putString("project",id).apply();try{history=new JSONArray(getPreferences(0).getString(historyKey(),"[]"));}catch(Exception e){history=new JSONArray();}home();}
  void projects(){if(busy){toast("Stop the current request first");return;}ArrayList<String> ids=new ArrayList<>();ids.add("default");File[] dirs=projectRoot.listFiles();if(dirs!=null)for(File d:dirs)if(d.isDirectory()&&d.getName().matches("[A-Za-z0-9_-]{1,40}"))ids.add(d.getName());Collections.sort(ids);new AlertDialog.Builder(this).setTitle("Switch project").setItems(ids.toArray(new String[0]),(d,w)->switchProject(ids.get(w))).setPositiveButton("New project",(d,w)->{EditText e=field("","Project name");new AlertDialog.Builder(this).setTitle("New local project").setView(e).setPositiveButton("Create",(a,b)->switchProject(e.getText().toString().trim())).setNegativeButton("Cancel",null).show();}).setNegativeButton("Cancel",null).show();}
  void gap(LinearLayout l,int n){View v=new View(this);l.addView(v,new LinearLayout.LayoutParams(1,dp(n)));}
  TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextColor(fg);t.setTextSize(size);t.setPadding(dp(2),dp(6),dp(2),dp(6));t.setLineSpacing(dp(3),1f);return t;}
@@ -20,22 +65,159 @@ public class MainActivity extends Activity {
  TextView title(String s,int size){TextView t=text(s,size);t.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));return t;}
  TextView mono(String s,int size){TextView t=text(s,size);t.setTypeface(android.graphics.Typeface.MONOSPACE);return t;}
  EditText field(String s,String hint){EditText e=new EditText(this);e.setTextColor(fg);e.setHintTextColor(muted);e.setTextSize(15);e.setHint(hint);e.setText(s);e.setBackground(shape(surface,line,AstryxTokens.CONTROL_RADIUS));e.setPadding(dp(14),dp(12),dp(14),dp(12));return e;}
- Button button(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(13);b.setTextColor(fg);b.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));b.setMinHeight(dp(AstryxTokens.TOUCH));b.setMinimumHeight(dp(AstryxTokens.TOUCH));b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(12),dp(8),dp(12),dp(8));b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x20ffffff),shape(surface,line,AstryxTokens.CONTROL_RADIUS),null));b.setOnClickListener(v->r.run());return b;}
- Button primary(String s,Runnable r){Button b=button(s,r);b.setTextColor(bg);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),shape(accent,0,12),null));return b;}
+ Button button(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(13);b.setTextColor(fg);b.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));b.setMinHeight(dp(AstryxTokens.TOUCH));b.setMinimumHeight(dp(AstryxTokens.TOUCH));b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(12),dp(8),dp(12),dp(8));b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(palette.dark ? 0x20ffffff : 0x18002922),shape(surface,line,AstryxTokens.CONTROL_RADIUS),null));b.setOnClickListener(v->r.run());return b;}
+ Button primary(String s,Runnable r){Button b=button(s,r);b.setTextColor(palette.onAccent);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),shape(accent,0,12),null));return b;}
  void addWeighted(LinearLayout l,View v,int margin){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMarginEnd(dp(margin));l.addView(v,p);}
- void shell(){root=vertical();root.setBackgroundColor(bg);getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);getWindow().getDecorView().setSystemUiVisibility(0);root.setPadding(dp(18),dp(12),dp(18),dp(12));setContentView(root);root.setOnApplyWindowInsetsListener((v,in)->{int l=in.getSystemWindowInsetLeft(),t=in.getSystemWindowInsetTop(),r=in.getSystemWindowInsetRight(),b=in.getSystemWindowInsetBottom();v.setPadding(dp(18)+l,dp(10)+t,dp(18)+r,dp(10)+b);return in.consumeSystemWindowInsets();});root.requestApplyInsets();
- LinearLayout head=horizontal();TextView mark=mono(">_",18);mark.setTextColor(accent);mark.setGravity(Gravity.CENTER);mark.setBackground(shape(surface,line,AstryxTokens.CONTROL_RADIUS));head.addView(mark,new LinearLayout.LayoutParams(dp(42),dp(42)));LinearLayout brand=vertical();brand.setPadding(dp(11),0,0,0);TextView brandTitle=title("CodeByte",20);brandTitle.setContentDescription("CodeByte");brandTitle.setSingleLine(true);brand.addView(brandTitle);TextView subtitle=caption("CODING WORKSPACE");subtitle.setSingleLine(true);subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);brand.addView(subtitle);head.addView(brand,new LinearLayout.LayoutParams(0,-2,1));Button projectButton=button("Projects",()->projects());projectButton.setContentDescription("Projects");head.addView(projectButton);root.addView(head);gap(root,12);
- body=vertical();root.addView(body,new LinearLayout.LayoutParams(-1,0,1));gap(root,8);
- LinearLayout bar=horizontal();bar.setBackground(shape(surface,line,16));bar.setPadding(dp(5),dp(5),dp(5),dp(5));for(String s:new String[]{"Agent","Files","Tools","Settings"}){Button b=button(s,()->{if(s.equals("Agent"))home();else if(s.equals("Files"))files();else if(s.equals("Tools"))integrations.show();else settings();});boolean active=page.equals(s);b.setBackground(shape(active?AstryxTokens.SELECTED:surface,0,11));b.setTextColor(active?accent:muted);addWeighted(bar,b,s.equals("Settings")?0:4);}root.addView(bar);}
- void home(){page="Agent";shell();LinearLayout top=horizontal();TextView heading=title(projectId.equals("default")?"Session":projectId,18);top.addView(heading,new LinearLayout.LayoutParams(0,-2,1));top.addView(button("+ New chat",()->{if(!busy){history=new JSONArray();persistHistory();home();}}));body.addView(top);String model=modelProfile().model;status=caption(busy?"● Working · waiting for model":model.isEmpty()?"○ No model connected":"● "+model);status.setTextColor(busy?accent:muted);status.setSingleLine(true);status.setEllipsize(android.text.TextUtils.TruncateAt.END);body.addView(status);gap(body,8);
- chatScroll=new ScrollView(this);chatScroll.setFillViewport(true);LinearLayout content=vertical();content.setPadding(0,dp(4),0,dp(12));quick=vertical();if(history.length()==0&&!busy){gap(quick,18);TextView emblem=mono("WORKSPACE / READY",12);emblem.setTextColor(muted);quick.addView(emblem);quick.addView(title("Start a coding session",24));quick.addView(text("Work with your project files, plan changes, or investigate a problem.",16));gap(quick,12);for(String[] item:new String[][]{{"Build a website","Create a responsive website for my project."},{"Find and fix a bug","Inspect my project and identify a bug."},{"Understand my code","Explain the structure of my current project."}}){Button b=button(item[0]+"   ›",()->{prompt.setText(item[1]);prompt.setSelection(prompt.length());prompt.requestFocus();});b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);quick.addView(b);gap(quick,7);}}content.addView(quick);
- output=text("",15);output.setTextIsSelectable(true);output.setVisibility(history.length()==0&&!busy?View.GONE:View.VISIBLE);content.addView(output);chatScroll.addView(content);body.addView(chatScroll,new LinearLayout.LayoutParams(-1,0,1));gap(body,8);
- LinearLayout composer=vertical();composer.setBackground(shape(surface,line,AstryxTokens.PANEL_RADIUS));composer.setPadding(dp(10),dp(10),dp(10),dp(10));prompt=field("","Ask, plan, or build…");prompt.setBackgroundColor(android.graphics.Color.TRANSPARENT);prompt.setMinLines(2);prompt.setMaxLines(5);prompt.setGravity(Gravity.TOP);composer.addView(prompt);
- LinearLayout actions=horizontal();Button modeButton=button(mode+" ▾",()->new AlertDialog.Builder(this).setTitle("Choose mode").setItems(new String[]{"Agent","Plan","Ask"},(d,w)->{mode=new String[]{"Agent","Plan","Ask"}[w];((Button)actions.getChildAt(0)).setText(mode+" ▾");}).show());actions.addView(modeButton);View space=new View(this);actions.addView(space,new LinearLayout.LayoutParams(0,1,1));send=primary(busy?"Stop":"Send ↑",()->{if(busy){stopSession();}else runAgent();});actions.addView(send);composer.addView(actions);body.addView(composer);String attachment=integrations.contextAttachment().isEmpty()?"":" · Connector result attached";body.addView(caption("File changes require your approval."+attachment));refreshChat();}
+ void shell() {
+    if (prompt != null) {
+        draft = prompt.getText().toString();
+        prompt = null;
+    }
+    root = vertical();
+    root.setBackgroundColor(bg);
+    getWindow().setStatusBarColor(bg);
+    getWindow().setNavigationBarColor(bg);
+    int statusFlags = palette.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+    getWindow().getDecorView().setSystemUiVisibility(statusFlags);
+    root.setPadding(dp(16), dp(8), dp(16), dp(8));
+    setContentView(root);
+    root.setOnApplyWindowInsetsListener((view, insets) -> {
+        view.setPadding(dp(16) + insets.getSystemWindowInsetLeft(), dp(8) + insets.getSystemWindowInsetTop(),
+                dp(16) + insets.getSystemWindowInsetRight(), dp(8) + insets.getSystemWindowInsetBottom());
+        return insets.consumeSystemWindowInsets();
+    });
+    root.requestApplyInsets();
+
+    LinearLayout header = horizontal();
+    TextView mark = title("C", 21);
+    mark.setTextColor(accent);
+    mark.setGravity(Gravity.CENTER);
+    mark.setBackground(shape(palette.selected, 0, 13));
+    header.addView(mark, new LinearLayout.LayoutParams(dp(40), dp(40)));
+    TextView brand = title("CodeByte", 20);
+    brand.setContentDescription("CodeByte");
+    brand.setPadding(dp(11), 0, 0, 0);
+    header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+    Button projects = button("Projects", this::projects);
+    projects.setContentDescription("Projects");
+    header.addView(projects);
+    root.addView(header);
+    gap(root, 12);
+
+    body = vertical();
+    root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+    gap(root, 10);
+    LinearLayout navigation = horizontal();
+    navigation.setBackground(shape(surface, line, AstryxTokens.PANEL_RADIUS));
+    navigation.setPadding(dp(4), dp(4), dp(4), dp(4));
+    for (String destination : new String[]{"Agent", "Files", "Tools", "Settings"}) {
+        Button item = button(destination, () -> {
+            switch (destination) {
+                case "Agent": home(); break;
+                case "Files": files(); break;
+                case "Tools": integrations.show(); break;
+                default: settings();
+            }
+        });
+        boolean selected = page.equals(destination);
+        item.setSelected(selected);
+        item.setTextColor(selected ? accent : muted);
+        item.setBackground(shape(selected ? palette.selected : surface, 0, 12));
+        item.setPadding(dp(2), dp(6), dp(2), dp(6));
+        addWeighted(navigation, item, destination.equals("Settings") ? 0 : 3);
+    }
+    root.addView(navigation);
+ }
+ void home() {
+    page = "Agent";
+    shell();
+    LinearLayout top = horizontal();
+    TextView heading = title(projectId.equals("default") ? "Workspace" : projectId, 22);
+    heading.setSingleLine(true);
+    heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    top.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+    top.addView(button("New chat", () -> {
+        if (busy) return;
+        history = new JSONArray();
+        persistHistory();
+        prompt.setText("");
+        home();
+    }));
+    body.addView(top);
+    String model = modelProfile().model;
+    status = caption(busy ? "Working…" : model.isEmpty() ? "Choose a model in Settings" : model);
+    status.setSingleLine(true);
+    status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    body.addView(status);
+
+    chatScroll = new ScrollView(this);
+    chatScroll.setFillViewport(true);
+    LinearLayout content = vertical();
+    quick = vertical();
+    gap(quick, 16);
+    quick.addView(title("Work on this project", 25));
+    gap(quick, 6);
+    for (String[] item : new String[][]{
+            {"Fix a bug", "Inspect my project and identify a bug."},
+            {"Plan a feature", "Help me plan the next feature for this project."},
+            {"Review the code", "Review my project and recommend verification steps."}}) {
+        Button starter = button(item[0] + "   ›", () -> {
+            prompt.setText(item[1]);
+            prompt.setSelection(prompt.length());
+            prompt.requestFocus();
+        });
+        starter.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        quick.addView(starter);
+        gap(quick, 7);
+    }
+    content.addView(quick);
+    output = text("", 15);
+    output.setTextIsSelectable(true);
+    content.addView(output);
+    chatScroll.addView(content);
+    body.addView(chatScroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    gap(body, 8);
+
+    LinearLayout composer = vertical();
+    composer.setBackground(shape(surface, line, AstryxTokens.PANEL_RADIUS));
+    composer.setPadding(dp(10), dp(6), dp(10), dp(8));
+    prompt = field(draft, "Ask about your project…");
+    prompt.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+    prompt.setMinLines(2);
+    prompt.setMaxLines(5);
+    prompt.setGravity(Gravity.TOP);
+    composer.addView(prompt);
+
+    LinearLayout actions = horizontal();
+    Button modeButton = button(mode + " ▾", () -> new AlertDialog.Builder(this).setTitle("Choose mode")
+            .setItems(new String[]{"Agent", "Plan", "Ask"}, (dialog, selected) -> {
+                mode = new String[]{"Agent", "Plan", "Ask"}[selected];
+                ((Button) actions.getChildAt(0)).setText(mode + " ▾");
+            }).show());
+    actions.addView(modeButton);
+    actions.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+    send = primary(busy ? "Stop" : "Send", () -> {
+        if (busy) stopSession();
+        else runAgent();
+    });
+    actions.addView(send);
+    composer.addView(actions);
+    body.addView(composer);
+    if (!integrations.contextAttachment().isEmpty()) body.addView(caption("Connector result attached"));
+    refreshChat();
+ }
  void refreshChat(){if(output==null||!page.equals("Agent"))return;android.text.SpannableStringBuilder b=new android.text.SpannableStringBuilder();for(int i=0;i<history.length();i++){JSONObject m=history.optJSONObject(i);if(m==null)continue;boolean user=m.optString("role").equals("user");int start=b.length();b.append(user?"YOU":"CODEBYTE").append("\n");b.setSpan(new android.text.style.ForegroundColorSpan(user?muted:accent),start,b.length(),33);b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),start,b.length(),33);b.append(m.optString("content")).append("\n\n");}if(busy)b.append("Working…");output.setText(b);output.setVisibility(b.length()==0?View.GONE:View.VISIBLE);quick.setVisibility(b.length()==0?View.VISIBLE:View.GONE);chatScroll.post(()->chatScroll.fullScroll(View.FOCUS_DOWN));}
  String renderHistory(){StringBuilder b=new StringBuilder();for(int i=0;i<history.length();i++){JSONObject m=history.optJSONObject(i);if(m!=null)b.append(m.optString("role").equals("user")?"YOU\n":"AGENT\n").append(m.optString("content")).append("\n\n");}return b.length()==0?"Ask me to inspect or modify your project. Configure an API first.":b.toString();}
  void settings() {
     providers.show();
+ }
+ @Override public void onBackPressed() {
+    if (page.equals("Settings") && providers.back()) return;
+    if (!page.equals("Agent")) {
+        home();
+        return;
+    }
+    super.onBackPressed();
  }
  ModelGateway.Profile modelProfile() {
     return providers.active();
@@ -68,11 +250,11 @@ public class MainActivity extends Activity {
  void write(File f,String s)throws Exception{byte[] bytes=s.getBytes(StandardCharsets.UTF_8);if(bytes.length>250000)throw new IOException("File too large");f.getParentFile().mkdirs();File temp=File.createTempFile(".pocket-write-",".tmp",f.getParentFile());try{Files.write(temp.toPath(),bytes);Files.move(temp.toPath(),f.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}finally{temp.delete();}}
  void collect(File dir,ArrayList<File> list){File[] a=dir.listFiles();if(a==null)return;Arrays.sort(a);for(File f:a){if(list.size()>=200)return;if(f.isDirectory())collect(f,list);else list.add(f);}}
  String rel(File f){return workspace.toURI().relativize(f.toURI()).getPath();}
- void files(){page="Files";shell();body.addView(title("Project files",24));body.addView(caption("LOCAL WORKSPACE / "+projectId));gap(body,8);body.addView(button("Search workspace",()->searchWorkspace()));body.addView(button("Project instructions",()->{try{edit(safe("SKILL.md"));}catch(Exception e){toast(e.getMessage());}}));body.addView(button("New file",()->{EditText p=field("","src/index.html");new AlertDialog.Builder(this).setTitle("File path").setView(p).setPositiveButton("Open",(d,w)->{try{edit(safe(p.getText().toString()));}catch(Exception e){toast(e.getMessage());}}).setNegativeButton("Cancel",null).show();}));body.addView(button("Export workspace ZIP",()->{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"CodeByte-project.zip");startActivityForResult(i,EXPORT_PROJECT);}));body.addView(button("Import file",()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK);}));ScrollView sc=new ScrollView(this);LinearLayout l=vertical();ArrayList<File> list=new ArrayList<>();collect(workspace,list);for(File f:list)l.addView(button(rel(f),()->edit(f)));sc.addView(l);body.addView(sc,new LinearLayout.LayoutParams(-1,0,1));}
- void addSyntax(EditText e){final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());final Runnable paint=()->{android.text.Editable v=e.getText();for(CodeSpan span:v.getSpans(0,v.length(),CodeSpan.class))v.removeSpan(span);if(v.length()>30000)return;String source=v.toString();java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?m)//[^\\n]*|#[^\\n]*|\\b(?:class|public|private|static|void|def|import|from|return|if|else|for|while|const|let|var|function|async|await|new|true|false|null|None)\\b|\\b[0-9]+(?:\\.[0-9]+)?\\b").matcher(source);int count=0;while(m.find()&&count++<1600){String word=m.group();int color=word.startsWith("//")||word.startsWith("#")?0xff9e9e9e:Character.isDigit(word.charAt(0))?0xffffb37e:0xffefa8ff;v.setSpan(new CodeSpan(color),m.start(),m.end(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);}};e.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int before,int count){handler.removeCallbacks(paint);handler.postDelayed(paint,250);}public void afterTextChanged(android.text.Editable x){}});handler.post(paint);}
+ void files(){page="Files";shell();body.addView(title("Project files",24));body.addView(caption("LOCAL WORKSPACE / "+projectId));gap(body,8);body.addView(button("Search workspace",()->searchWorkspace()));body.addView(button("Editor · "+integrations.editor().name,integrations::chooseEditor));body.addView(button("Project instructions",()->{try{edit(safe("SKILL.md"));}catch(Exception e){toast(e.getMessage());}}));body.addView(button("New file",()->{EditText p=field("","src/index.html");new AlertDialog.Builder(this).setTitle("File path").setView(p).setPositiveButton("Open",(d,w)->{try{edit(safe(p.getText().toString()));}catch(Exception e){toast(e.getMessage());}}).setNegativeButton("Cancel",null).show();}));body.addView(button("Export workspace ZIP",()->{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"CodeByte-project.zip");startActivityForResult(i,EXPORT_PROJECT);}));body.addView(button("Import file",()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK);}));ScrollView sc=new ScrollView(this);LinearLayout l=vertical();ArrayList<File> list=new ArrayList<>();collect(workspace,list);for(File f:list)l.addView(button(rel(f),()->edit(f)));sc.addView(l);body.addView(sc,new LinearLayout.LayoutParams(-1,0,1));}
+ void addSyntax(EditText e){final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());final Runnable paint=()->{android.text.Editable v=e.getText();for(CodeSpan span:v.getSpans(0,v.length(),CodeSpan.class))v.removeSpan(span);if(v.length()>30000)return;String source=v.toString();java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?m)//[^\\n]*|#[^\\n]*|\\b(?:class|public|private|static|void|def|import|from|return|if|else|for|while|const|let|var|function|async|await|new|true|false|null|None)\\b|\\b[0-9]+(?:\\.[0-9]+)?\\b").matcher(source);int count=0;while(m.find()&&count++<1600){String word=m.group();int color=word.startsWith("//")||word.startsWith("#")?palette.comment:Character.isDigit(word.charAt(0))?palette.number:palette.keyword;v.setSpan(new CodeSpan(color),m.start(),m.end(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);}};e.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int before,int count){handler.removeCallbacks(paint);handler.postDelayed(paint,250);}public void afterTextChanged(android.text.Editable x){}});handler.post(paint);}
  static class CodeSpan extends android.text.style.ForegroundColorSpan{CodeSpan(int color){super(color);}}
  void searchWorkspace(){page="Files";shell();body.addView(title("Search workspace",24));EditText q=field("","Filename or code text");body.addView(q);gap(body,8);LinearLayout results=vertical();ScrollView scroll=new ScrollView(this);scroll.addView(results);Button go=primary("Search",()->{String term=q.getText().toString().trim().toLowerCase(Locale.ROOT);results.removeAllViews();if(term.isEmpty())return;ArrayList<File> list=new ArrayList<>();collect(workspace,list);int count=0;for(File f:list){if(count>=40)break;try{String path=rel(f);String content=read(f);if(path.toLowerCase(Locale.ROOT).contains(term)||content.toLowerCase(Locale.ROOT).contains(term)){results.addView(button(path,()->edit(f)));gap(results,5);count++;}}catch(Exception ignored){}}if(count==0)results.addView(caption("No matching files"));});body.addView(go);gap(body,8);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));}
- void edit(File f){page="Files";shell();body.addView(button("‹  Back to files",()->files()));body.addView(mono(rel(f),16));EditText e=field("","Code");e.setTypeface(android.graphics.Typeface.MONOSPACE);e.setTextSize(14);e.setBackground(shape(AstryxTokens.CODE,line,8));e.setGravity(Gravity.TOP);e.setHorizontallyScrolling(true);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);e.setTypeface(android.graphics.Typeface.MONOSPACE);try{if(f.exists())e.setText(read(f));}catch(Exception x){toast(x.getMessage());}addSyntax(e);body.addView(e,new LinearLayout.LayoutParams(-1,0,1));body.addView(primary("Save file",()->{try{write(f,e.getText().toString());toast("Saved");}catch(Exception x){toast(x.getMessage());}}));body.addView(button("Export file",()->{if(!f.exists()){toast("Save first");return;}exporting=f;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/octet-stream");i.putExtra(Intent.EXTRA_TITLE,f.getName());startActivityForResult(i,EXPORT);}));if(f.getName().endsWith(".html"))body.addView(button("Preview HTML (scripts off)",()->{shell();WebView web=new WebView(this);web.getSettings().setJavaScriptEnabled(false);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setBlockNetworkLoads(true);body.addView(web,new LinearLayout.LayoutParams(-1,0,1));web.loadDataWithBaseURL(null,e.getText().toString(),"text/html","UTF-8",null);}));}
+ void edit(File f){page="Files";shell();body.addView(button("‹  Back to files",()->files()));body.addView(mono(rel(f),16));EditorProfile editor=integrations.editor();EditText e=field("","Code");e.setTypeface(android.graphics.Typeface.MONOSPACE);e.setTextSize(editor.fontSize);e.setBackground(shape(palette.code,line,8));e.setGravity(Gravity.TOP);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);e.setHorizontallyScrolling(!editor.wrap);e.setTypeface(android.graphics.Typeface.MONOSPACE);try{if(f.exists())e.setText(read(f));}catch(Exception x){toast(x.getMessage());}if(editor.syntax)addSyntax(e);body.addView(e,new LinearLayout.LayoutParams(-1,0,1));body.addView(primary("Save file",()->{try{write(f,e.getText().toString());toast("Saved");}catch(Exception x){toast(x.getMessage());}}));body.addView(button("Export file",()->{if(!f.exists()){toast("Save first");return;}exporting=f;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/octet-stream");i.putExtra(Intent.EXTRA_TITLE,f.getName());startActivityForResult(i,EXPORT);}));if(f.getName().endsWith(".html"))body.addView(button("Preview HTML (scripts off)",()->{shell();WebView web=new WebView(this);web.getSettings().setJavaScriptEnabled(false);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setBlockNetworkLoads(true);body.addView(web,new LinearLayout.LayoutParams(-1,0,1));web.loadDataWithBaseURL(null,e.getText().toString(),"text/html","UTF-8",null);}));}
  @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(result!=RESULT_OK||data==null)return;try{if(req==IMPORT_EXTENSION){try(InputStream input=getContentResolver().openInputStream(data.getData())){if(input==null)throw new IOException("Unable to open this file");integrations.importText(ApiTransport.utf8(input,48000));}return;}if(req==EXPORT_PROJECT){ArrayList<File> list=new ArrayList<>();collect(workspace,list);try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(getContentResolver().openOutputStream(data.getData()))){for(File f:list){zip.putNextEntry(new java.util.zip.ZipEntry(rel(f)));Files.copy(f.toPath(),zip);zip.closeEntry();}}toast("Workspace exported");}else if(req==PICK){String name="imported.txt";try(android.database.Cursor c=getContentResolver().query(data.getData(),null,null,null,null)){if(c!=null&&c.moveToFirst()){int idx=c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(idx>=0)name=c.getString(idx);}}File f=safe(name);if(f.exists())throw new IOException("File already exists");try(InputStream in=getContentResolver().openInputStream(data.getData())){byte[] bytes=limited(in,250000);write(f,new String(bytes,StandardCharsets.UTF_8));}files();}else if(req==EXPORT&&exporting!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){Files.copy(exporting.toPath(),out);}toast("Exported");}}catch(Exception e){toast(e.getMessage());}}
  byte[] limited(InputStream in,int limit)throws Exception{ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(out.size()+n>limit)throw new IOException("Size limit exceeded");out.write(b,0,n);}return out.toByteArray();}
  void runAgent() {
@@ -85,8 +267,10 @@ public class MainActivity extends Activity {
         return;
     }
     String message = "Send your prompt, recent history and up to 40,000 characters of project context "
-            + "to " + profile.base + "? The agent may read up to four additional tool results.";
-    if (integrations.teamEnabled()) message += "\n\nParallel agents make up to three additional model calls.";
+            + "to " + profile.base + "? Tool rounds allowed by this workflow: " + integrations.workflow().toolRounds + ".";
+    int workers = integrations.workerCount();
+    if (workers > 0) message += "\n\n" + workers
+            + " specialists each make a model call before the coordinator. Provider limits and charges may apply.";
     if (!integrations.activeMcp().isEmpty()) message += "\n\nThe model will see the enabled MCP tool catalogs. "
             + "Every proposed MCP call requires approval before its arguments leave the app.";
     if (!integrations.activeGuidance().isEmpty()) message += "\n\nEnabled plugin guidance and skills are included.";

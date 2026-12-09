@@ -24,17 +24,21 @@ Download the **[v0.5.0 Android preview](https://github.com/satyamtiwari00/CodeBy
 | --- | --- |
 | Local projects | Import, edit, and search files. Keep a chat history per project and export the workspace as ZIP. |
 | AI-assisted changes | Use Agent, Plan, or Ask. Review each proposed file replacement before applying it. |
-| Parallel agents | Run up to three read-only specialists, then let the coordinator combine their findings. |
+| Parallel agents | Run up to ten read-only specialists, then let the coordinator combine their findings. |
 | Connectors and plugins | Browse MCP tools, make HTTPS REST requests, and add specialist roles through JSON manifests. |
 | Model providers | Configure an OpenAI-compatible, Anthropic Messages, or Gemini endpoint with your own model ID and credentials. |
 
 ## Plugin harness
 
-Version 2 packages can register model provider presets, REST or MCP connector presets, skills, and agent roles without an APK rebuild. See the [plugin author guide](docs/plugins.md) for the manifest format and a custom API example.
+Version 2 packages can register model provider presets, REST or MCP connector presets, skills, agent roles, workflows, and editor profiles without an APK rebuild. See the [plugin author guide](docs/plugins.md) for the manifest format and a custom API example.
 
-- **Settings → Browse provider presets** includes OpenRouter, its Free Models Router, NVIDIA NIM, OpenAI, Anthropic, DeepSeek, and Gemini. Save multiple profiles with separate keys. A custom JSON adapter maps HTTPS request and response fields for additional APIs.
+- **Settings → Browse provider presets** includes OpenRouter, its Free Models Router, NVIDIA NIM, OpenAI, Anthropic, DeepSeek, Gemini, OpenCode Console, and Kimi. Save multiple profiles with separate keys. A custom JSON adapter maps HTTPS request and response fields for additional APIs.
 - **Tools → Browse connector catalog** searches the public MCP Registry. Browse a saved server's tools, prompts, and resources, or enable up to four MCP servers for chat.
 - **Tools → Skills library** imports Markdown skills and controls which instructions a chat receives. The Android file picker accepts plugin JSON and `SKILL.md`.
+
+## Mobile appearance
+
+Open **Settings → Appearance** to choose System, Light, or Dark. CodeByte adapts Astryx semantic design tokens to the native Android views. Provider browsing and setup use full-screen views.
 
 ## Quick start
 
@@ -47,6 +51,7 @@ Version 2 packages can register model provider presets, REST or MCP connector pr
 
 | Format | Example base URL | Authentication | Streaming |
 | --- | --- | --- | --- |
+| OpenAI Responses | `https://api.openai.com/v1` | Bearer API key | Available |
 | OpenAI-compatible Chat Completions | `https://integrate.api.nvidia.com/v1` | Bearer API key, when required | Available |
 | Anthropic Messages | `https://api.anthropic.com/v1` | API key via `x-api-key` | Available |
 | Gemini generateContent | `https://generativelanguage.googleapis.com/v1beta` | API key via `x-goog-api-key` | JSON response |
@@ -67,9 +72,9 @@ python3 server/codebyte_mcp.py --workspace /path/to/project --http-port 8095
 
 ### Parallel agents and plugins
 
-**Run parallel agents** launches up to three read-only specialists using the selected model, followed by a coordinator that incorporates their results. Only the coordinator proposes edits or MCP calls. The default roles are Planner, Reviewer, and Maintainer.
+**Run parallel agents** launches up to ten read-only specialists using the selected model, followed by a coordinator that incorporates their results. Only the coordinator proposes edits or MCP calls. The default roles are Planner, Reviewer, and Maintainer.
 
-Under **Tools → Add plugin manifest**, paste a version 1 or version 2 manifest, save it, and enable its guidance. A manifest can supply coordinator guidance, up to three specialist roles, or both. The app reads declarations and instructions from the manifest.
+Under **Tools → Add plugin manifest**, paste a version 1 or version 2 manifest, save it, and enable its guidance. A manifest can supply coordinator guidance, up to ten specialist roles, or both. The app reads declarations and instructions from the manifest.
 
 ```json
 {
@@ -104,3 +109,5 @@ Physical Android devices and live provider accounts still need verification. Nat
 When reporting a bug, include the app version, Android version, and steps to reproduce it. Remove API keys and private project details from logs and screenshots. [Open an issue](https://github.com/satyamtiwari00/CodeByte/issues/new)
 
 The app is independent and is not affiliated with the supported API providers. See [third-party notices](THIRD_PARTY_NOTICES.md) for the Astryx-inspired Android interface.
+
+Interested in contributing? See [CONTRIBUTING.md](CONTRIBUTING.md).

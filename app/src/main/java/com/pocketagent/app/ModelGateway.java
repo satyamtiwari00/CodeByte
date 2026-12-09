@@ -9,9 +9,13 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 final class ModelGateway {
-    static final String[] FORMATS = {"OpenAI-compatible", "Anthropic Messages", "Gemini generateContent", "Custom JSON API"};
+    static final String[] FORMATS = {"OpenAI-compatible", "Anthropic Messages", "Gemini generateContent", "Custom JSON API", "OpenAI Responses"};
 
-    static final String[] ADAPTERS = {"openai-chat", "anthropic-messages", "gemini-content", "custom-json"};
+    static final String[] ADAPTERS = {"openai-chat", "anthropic-messages", "gemini-content", "custom-json", "openai-responses"};
+
+    static boolean supportsStreaming(int format) {
+        return format == 0 || format == 1 || format == 4;
+    }
 
     static int adapterIndex(String id) throws IOException {
         for (int index = 0; index < ADAPTERS.length; index++) {
@@ -37,7 +41,7 @@ final class ModelGateway {
             this.base = base;
             this.model = model;
             this.key = key;
-            this.stream = stream && this.format < 2;
+            this.stream = stream && supportsStreaming(this.format);
             this.custom = custom;
         }
     }
@@ -69,7 +73,8 @@ final class ModelGateway {
                     ApiTransport.events(input, group, event -> {
                         if ("[DONE]".equals(event)) return true;
                         JSONObject packet = new JSONObject(event);
-                        if (packet.has("error") || "error".equals(packet.optString("type"))) {
+                        if (!packet.isNull("error") || "error".equals(packet.optString("type"))
+                                || "response.failed".equals(packet.optString("type"))) {
                             throw new IOException("Model stream returned an error");
                         }
                         result.append(streamText(profile.format, packet));
@@ -103,6 +108,13 @@ final class ModelGateway {
                     ? "max_completion_tokens" : "max_tokens";
             return new Request(endpoint, headers, body.put("model", profile.model).put("messages", messages)
                     .put(tokenLimit, 4096).put("stream", profile.stream));
+        }
+
+        if (profile.format == 4) {
+            if (!profile.key.isEmpty()) headers.put("Authorization", "Bearer " + profile.key);
+            return new Request(URI.create(base + "/responses"), headers, body.put("model", profile.model)
+                    .put("input", messages).put("max_output_tokens", 4096).put("store", false)
+                    .put("stream", profile.stream));
         }
 
         StringBuilder system = new StringBuilder();
@@ -147,6 +159,8 @@ final class ModelGateway {
                     .optString("content", "");
         } else if (format == 1) {
             content = textParts(packet.optJSONArray("content"));
+        } else if (format == 4) {
+            content = responsesText(packet);
         } else {
             content = geminiText(packet);
         }
@@ -156,11 +170,30 @@ final class ModelGateway {
 
     static String streamText(int format, JSONObject packet) {
         if (format == 2) return geminiText(packet);
+        if (format == 4) return "response.output_text.delta".equals(packet.optString("type"))
+                ? text(packet, "delta") : "";
         if (format == 1) return "content_block_delta".equals(packet.optString("type"))
                 ? text(packet.optJSONObject("delta"), "text") : "";
         JSONArray choices = packet.optJSONArray("choices");
         JSONObject first = choices == null ? null : choices.optJSONObject(0);
         return first == null ? "" : text(first.optJSONObject("delta"), "content");
+    }
+
+    private static String responsesText(JSONObject packet) {
+        JSONArray output = packet.optJSONArray("output");
+        StringBuilder text = new StringBuilder();
+        if (output == null) return "";
+        for (int i = 0; i < output.length(); i++) {
+            JSONObject item = output.optJSONObject(i);
+            if (item == null || !"message".equals(item.optString("type"))) continue;
+            JSONArray parts = item.optJSONArray("content");
+            if (parts == null) continue;
+            for (int index = 0; index < parts.length(); index++) {
+                JSONObject part = parts.optJSONObject(index);
+                if (part != null && "output_text".equals(part.optString("type"))) text.append(text(part, "text"));
+            }
+        }
+        return text.toString();
     }
 
     private static String geminiText(JSONObject packet) {

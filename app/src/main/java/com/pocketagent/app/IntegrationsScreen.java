@@ -7,7 +7,6 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
-import android.widget.Switch;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -30,7 +29,9 @@ final class IntegrationsScreen {
     private final Set<String> selectedPlugins = new LinkedHashSet<>();
     private final Set<String> enabledSkills = new LinkedHashSet<>();
     private JSONObject starter;
-    private boolean team;
+    private int workers;
+    private String workflowKey = "";
+    private String editorKey = "";
     private String attachedResult = "";
 
     IntegrationsScreen(MainActivity activity) {
@@ -47,7 +48,10 @@ final class IntegrationsScreen {
             restoreSelection(selectedMcp, state.optJSONArray("mcpServers"), state.optString("mcp"));
             restoreSelection(selectedPlugins, state.optJSONArray("activePlugins"), state.optString("plugin"));
             restoreSelection(enabledSkills, state.optJSONArray("skills"), "");
-            team = state.optBoolean("team");
+            int savedWorkers = state.optInt("workers", state.optBoolean("team") ? 3 : 0);
+            workers = Math.min(AgentWorkflow.MAX_WORKERS, Math.max(0, savedWorkers));
+            workflowKey = state.optString("workflow");
+            editorKey = state.optString("editor");
             JSONArray savedConnections = state.getJSONArray("connections");
             for (int i = 0; i < savedConnections.length(); i++) {
                 connections.add(new Extensions.Connection(savedConnections.getJSONObject(i)));
@@ -67,7 +71,7 @@ final class IntegrationsScreen {
             for (Extensions.Connection connection : connections) connectionData.put(connection.json());
             activity.saveSecret("extensions", new JSONObject().put("mcpServers", new JSONArray(selectedMcp))
                     .put("activePlugins", new JSONArray(selectedPlugins)).put("skills", new JSONArray(enabledSkills))
-                    .put("team", team).put("plugins", new JSONArray(plugins))
+                    .put("workers", workers).put("workflow", workflowKey).put("editor", editorKey).put("plugins", new JSONArray(plugins))
                     .put("connections", connectionData).toString());
         } catch (Exception error) {
             activity.toast("Could not save integrations");
@@ -143,13 +147,110 @@ final class IntegrationsScreen {
             if (!selectedPlugins.contains(plugin.optString("id"))) continue;
             JSONArray supplied = plugin.optJSONArray("roles");
             if (supplied == null) continue;
-            for (int i = 0; i < supplied.length() && roles.length() < 3; i++) roles.put(supplied.optJSONObject(i));
+            for (int i = 0; i < supplied.length() && roles.length() < AgentWorkflow.MAX_WORKERS; i++) roles.put(supplied.optJSONObject(i));
         }
         return roles;
     }
 
-    boolean teamEnabled() {
-        return team;
+    EditorProfile editor() {
+        for (JSONObject plugin : packages()) {
+            JSONArray entries = plugin.optJSONArray("editors");
+            if (entries == null) continue;
+            for (int i = 0; i < entries.length(); i++) {
+                JSONObject entry = entries.optJSONObject(i);
+                if (!editorKey.equals(capabilityKey(plugin, entry))) continue;
+                try { return EditorProfile.parse(entry); }
+                catch (Exception ignored) { return EditorProfile.STANDARD; }
+            }
+        }
+        return EditorProfile.STANDARD;
+    }
+
+    void chooseEditor() {
+        List<String> keys = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        keys.add("");
+        labels.add("Standard");
+        for (JSONObject plugin : packages()) {
+            JSONArray entries = plugin.optJSONArray("editors");
+            if (entries == null) continue;
+            for (int i = 0; i < entries.length(); i++) {
+                JSONObject entry = entries.optJSONObject(i);
+                keys.add(capabilityKey(plugin, entry));
+                labels.add(entry.optString("name"));
+            }
+        }
+        new AlertDialog.Builder(activity).setTitle("Editor profile")
+                .setSingleChoiceItems(labels.toArray(new String[0]), Math.max(0, keys.indexOf(editorKey)), (dialog, which) -> {
+                    editorKey = keys.get(which);
+                    save();
+                    dialog.dismiss();
+                    activity.files();
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    int workerCount() {
+        return workers;
+    }
+
+    AgentWorkflow workflow() {
+        for (JSONObject plugin : packages()) {
+            JSONArray entries = plugin.optJSONArray("workflows");
+            if (entries == null) continue;
+            for (int i = 0; i < entries.length(); i++) {
+                JSONObject entry = entries.optJSONObject(i);
+                if (!workflowKey.equals(capabilityKey(plugin, entry))) continue;
+                try { return AgentWorkflow.parse(entry); }
+                catch (Exception ignored) { return AgentWorkflow.STANDARD; }
+            }
+        }
+        return AgentWorkflow.STANDARD;
+    }
+
+    private static String capabilityKey(JSONObject plugin, JSONObject definition) {
+        return plugin.optString("id") + ":" + definition.optString("id");
+    }
+
+    private void chooseWorkflow() {
+        List<String> labels = new ArrayList<>();
+        List<String> keys = new ArrayList<>();
+        List<AgentWorkflow> workflows = new ArrayList<>();
+        labels.add("Standard");
+        keys.add("");
+        workflows.add(AgentWorkflow.STANDARD);
+        for (JSONObject plugin : packages()) {
+            JSONArray entries = plugin.optJSONArray("workflows");
+            if (entries == null) continue;
+            for (int i = 0; i < entries.length(); i++) {
+                JSONObject entry = entries.optJSONObject(i);
+                try {
+                    AgentWorkflow workflow = AgentWorkflow.parse(entry);
+                    labels.add(workflow.name + " · " + workflow.workers + " specialists");
+                    keys.add(capabilityKey(plugin, entry));
+                    workflows.add(workflow);
+                } catch (Exception ignored) {}
+            }
+        }
+        new AlertDialog.Builder(activity).setTitle("Choose workflow").setItems(labels.toArray(new String[0]),
+                (dialog, which) -> {
+                    workflowKey = keys.get(which);
+                    workers = workflows.get(which).workers;
+                    save();
+                    show();
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void chooseWorkers() {
+        String[] numbers = new String[AgentWorkflow.MAX_WORKERS + 1];
+        numbers[0] = "Off · use coordinator only";
+        for (int i = 1; i < numbers.length; i++) numbers[i] = Integer.toString(i);
+        new AlertDialog.Builder(activity).setTitle("Parallel specialists")
+                .setSingleChoiceItems(numbers, workers, (dialog, which) -> {
+                    workers = which;
+                    save();
+                    dialog.dismiss();
+                    show();
+                }).setNegativeButton("Cancel", null).show();
     }
 
     String contextAttachment() {
@@ -174,16 +275,10 @@ final class IntegrationsScreen {
         }
         contents.addView(activity.button("Browse connector catalog", this::browseConnectors));
         contents.addView(activity.button("Skills library", this::skills));
-        Switch parallel = new Switch(activity);
-        parallel.setText("Run parallel agents");
-        parallel.setTextColor(activity.fg);
-        parallel.setChecked(team);
-        parallel.setOnCheckedChangeListener((button, enabled) -> {
-            team = enabled;
-            save();
-        });
-        contents.addView(parallel);
-        contents.addView(activity.caption("Up to three parallel model calls, followed by one coordinator. Tool calls add further requests."));
+        contents.addView(activity.title("Agent team", 18));
+        contents.addView(activity.button("Workflow · " + workflow().name, this::chooseWorkflow));
+        contents.addView(activity.button("Parallel specialists · " + workers, this::chooseWorkers));
+        contents.addView(activity.caption("Specialists run together. The coordinator reviews their results. Each worker uses a model request."));
         activity.gap(contents, 14);
         contents.addView(activity.title("Connectors", 18));
         for (int i = 0; i < connections.size(); i++) {
@@ -202,7 +297,7 @@ final class IntegrationsScreen {
         }
         activity.gap(contents, 14);
         contents.addView(activity.title("Plugins", 18));
-        contents.addView(activity.caption("Packages can add providers, connectors, skills and agent roles."));
+        contents.addView(activity.caption("Packages can add providers, connectors, skills, roles and workflows."));
         for (int i = 0; i < plugins.size(); i++) {
             int index = i;
             JSONObject plugin = plugins.get(i);
@@ -421,6 +516,11 @@ final class IntegrationsScreen {
                     if (which == 2) {
                         enabledSkills.removeIf(skill -> skill.startsWith(id + ":"));
                         plugins.remove(index);
+                        if (editorKey.startsWith(id + ":")) editorKey = "";
+                        if (workflowKey.startsWith(id + ":")) {
+                            workflowKey = "";
+                            workers = 0;
+                        }
                     }
                     save();
                     show();
@@ -660,7 +760,7 @@ final class IntegrationsScreen {
 
     private void reviewImport(JSONObject plugin) throws Exception {
         StringBuilder details = new StringBuilder("This package supplies the following capabilities. Configure credentials separately.");
-        for (String kind : new String[]{"providers", "connectors", "skills", "roles"}) {
+        for (String kind : new String[]{"providers", "connectors", "skills", "roles", "workflows", "editors"}) {
             JSONArray entries = plugin.optJSONArray(kind);
             if (entries == null) continue;
             for (int i = 0; i < entries.length(); i++) {

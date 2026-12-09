@@ -67,7 +67,7 @@ public final class IntegrationTest {
 
     @Test public void teamActuallyRunsInParallelAndPreservesRoleOrder() throws Exception {
         CountDownLatch workersStarted = new CountDownLatch(3);
-        JSONArray result = AgentTeam.run(AgentTeam.defaultRoles(), task -> {
+        JSONArray result = AgentTeam.run(AgentTeam.select(new JSONArray(), 3), task -> {
             workersStarted.countDown();
             if (!workersStarted.await(3, TimeUnit.SECONDS)) throw new IllegalStateException("serialized");
             return task;
@@ -132,6 +132,57 @@ public final class IntegrationTest {
         assertEquals(1, result.length());
         assertEquals("https://test.example/mcp", result.getJSONObject(0).getString("url"));
         assertNotEquals(McpHub.alias(0, "lookup"), McpHub.alias(1, "lookup"));
+    }
+
+
+    @Test public void tenSpecialistsStartTogether() throws Exception {
+        JSONArray roles = AgentTeam.select(new JSONArray(), 10);
+        CountDownLatch started = new CountDownLatch(10);
+        JSONArray result = AgentTeam.run(roles, instruction -> {
+            started.countDown();
+            if (!started.await(4, TimeUnit.SECONDS)) throw new IllegalStateException("Workers started serially");
+            return "reviewed";
+        }, (done, total, name, succeeded) -> {
+            assertEquals(10, total);
+            assertTrue(succeeded);
+        }, new ApiTransport.RequestGroup());
+        assertEquals(10, result.length());
+        assertEquals("Documentation reviewer", result.getJSONObject(9).getString("agent"));
+    }
+
+    @Test public void pluginCanChooseWorkflowAndEditorBehavior() throws Exception {
+        JSONObject plugin = HarnessManifest.parse("{\"version\":2,\"id\":\"mobile\",\"name\":\"Mobile\","
+                + "\"workflows\":[{\"id\":\"review\",\"name\":\"Review\",\"workers\":10,\"toolRounds\":2}],"
+                + "\"editors\":[{\"id\":\"large\",\"name\":\"Large\",\"fontSize\":20,\"wrap\":true,\"syntax\":false}]}");
+        AgentWorkflow workflow = AgentWorkflow.parse(plugin.getJSONArray("workflows").getJSONObject(0));
+        EditorProfile editor = EditorProfile.parse(plugin.getJSONArray("editors").getJSONObject(0));
+        assertEquals(10, workflow.workers);
+        assertEquals(2, workflow.toolRounds);
+        assertEquals(20, editor.fontSize);
+        assertTrue(editor.wrap);
+        assertFalse(editor.syntax);
+    }
+
+    @Test public void responsesAdapterReadsTextAfterReasoningEntries() throws Exception {
+        JSONArray messages = new JSONArray().put(new JSONObject().put("role", "user").put("content", "Hello"));
+        ModelGateway.Request request = ModelGateway.encode(
+                new ModelGateway.Profile(4, "https://provider.example/v1", "example-model", "fixture-key", true),
+                messages);
+        assertEquals("/v1/responses", request.endpoint.getPath());
+        assertEquals("Bearer fixture-key", request.headers.get("Authorization"));
+        assertFalse(request.body.getBoolean("store"));
+        assertEquals("Hello", request.body.getJSONArray("input").getJSONObject(0).getString("content"));
+        assertEquals("found", ModelGateway.extract(4, new JSONObject("{\"output\":[{\"type\":\"reasoning\"},"
+                + "{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"found\"}]}]}")));
+        assertEquals("sample", ModelGateway.streamText(4, new JSONObject()
+                .put("type", "response.output_text.delta").put("delta", "sample")));
+    }
+
+    @Test public void explicitAppearanceOverridesSystemPreference() {
+        assertSame(AstryxTokens.DARK, AstryxTokens.resolve("Dark", false));
+        assertSame(AstryxTokens.LIGHT, AstryxTokens.resolve("Light", true));
+        assertSame(AstryxTokens.DARK, AstryxTokens.resolve("System", true));
+        assertSame(AstryxTokens.LIGHT, AstryxTokens.resolve("System", false));
     }
 
 }

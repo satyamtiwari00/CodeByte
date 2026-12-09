@@ -19,10 +19,10 @@ final class HarnessManifest {
         String name = label(raw.getString("name"), 60);
         String instructions = raw.optString("instructions").trim();
         if (instructions.length() > 4000) throw new IOException("Plugin instructions exceed 4,000 characters");
-        JSONArray validatedRoles = Extensions.roles(array(raw, "roles", 3));
+        JSONArray validatedRoles = Extensions.roles(array(raw, "roles", AgentWorkflow.MAX_WORKERS));
 
         JSONArray providers = new JSONArray();
-        JSONArray entries = array(raw, "providers", 8);
+        JSONArray entries = array(raw, "providers", 16);
         for (int i = 0; i < entries.length(); i++) providers.put(provider(entries.getJSONObject(i)));
 
         JSONArray connectors = new JSONArray();
@@ -40,11 +40,27 @@ final class HarnessManifest {
             if (markdown.isEmpty() || markdown.length() > 12_000) throw new IOException("Invalid skill text");
             skills.put(new JSONObject().put("name", skillName).put("markdown", markdown));
         }
-        if (providers.length() + connectors.length() + skills.length() + validatedRoles.length() == 0
+        JSONArray workflows = new JSONArray();
+        entries = array(raw, "workflows", 6);
+        Set<String> workflowIds = new HashSet<>();
+        for (int i = 0; i < entries.length(); i++) {
+            AgentWorkflow workflow = AgentWorkflow.parse(entries.getJSONObject(i));
+            if (!workflowIds.add(workflow.id)) throw new IOException("Workflow IDs must be unique");
+            workflows.put(workflow.json());
+        }
+        JSONArray editors = new JSONArray();
+        entries = array(raw, "editors", 6);
+        Set<String> editorIds = new HashSet<>();
+        for (int i = 0; i < entries.length(); i++) {
+            EditorProfile editor = EditorProfile.parse(entries.getJSONObject(i));
+            if (!editorIds.add(editor.id)) throw new IOException("Editor profile IDs must be unique");
+            editors.put(editor.json());
+        }
+        if (providers.length() + connectors.length() + skills.length() + validatedRoles.length() + workflows.length() + editors.length() == 0
                 && instructions.isEmpty()) throw new IOException("Add a provider, connector, skill or agent role");
         return new JSONObject().put("version", version).put("id", id).put("name", name)
                 .put("instructions", instructions).put("roles", validatedRoles)
-                .put("providers", providers).put("connectors", connectors).put("skills", skills);
+                .put("providers", providers).put("connectors", connectors).put("skills", skills).put("workflows", workflows).put("editors", editors);
     }
 
     static JSONObject provider(JSONObject raw) throws Exception {
@@ -55,7 +71,7 @@ final class HarnessManifest {
         if (model.length() > 200) throw new IOException("Model ID exceeds 200 characters");
         JSONObject provider = new JSONObject().put("name", label(raw.getString("name"), 64))
                 .put("url", endpoint).put("adapter", adapter).put("model", model)
-                .put("stream", format < 2 && raw.optBoolean("stream", true));
+                .put("stream", ModelGateway.supportsStreaming(format) && raw.optBoolean("stream", true));
         if (format == 3) provider.put("custom", new CustomAdapter(raw.getJSONObject("custom")).json());
         return provider;
     }
