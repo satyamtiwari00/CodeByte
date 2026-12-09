@@ -99,5 +99,5 @@ jobs:
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" dist/CodeByte-v0.7.1-preview.apk dist/SHA256SUMS.txt \
               --target "$HEAD_SHA" --title "CodeByte v0.7.1 Android Preview" --prerelease \
-              --notes "Sends chat messages directly by default and offers an optional confirmation in Settings. Passed unit tests, APK checks, and Android API 35 emulator UI checks. Debug-signed preview. Physical devices and live provider credentials remain unverified."
+              --notes "Adds a mobile side drawer for Chat, Files, Tools, and Settings, with CodeByte branding. Passed unit tests, APK checks, and Android API 35 emulator UI checks. Debug-signed preview. Physical devices and live provider credentials remain unverified."
           fi
