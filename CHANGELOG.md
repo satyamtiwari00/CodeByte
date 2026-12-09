@@ -2,6 +2,26 @@
 
 These entries track published Android previews. The [GitHub Releases page](https://github.com/satyamtiwari00/CodeByte/releases) includes the APK and checksum for each tag.
 
+## v0.6.0-preview-50fe194
+
+**Published 9 December 2026 · Android preview · 90.0 KiB APK**
+
+### Added
+
+- Native Android System, Light and Dark appearance modes with Astryx-inspired semantic colors.
+- Full-screen Settings, searchable provider presets, and a dedicated provider setup screen.
+- Up to ten parallel specialists and a coordinator. Presets and installed plugin workflows can configure the worker count, tool budget, and session guidance.
+- Installable editor profiles for font size, line wrapping, and syntax highlighting.
+- OpenCode Console Chat and Responses presets, a Kimi/Moonshot preset, and an OpenAI Responses adapter.
+
+### Verified
+
+Seventeen automated tests passed. The Android API 35 emulator exercised appearance switching, the provider setup flow, skill activation, connector browsing, and selecting ten specialists. Ten concurrent HTTPS requests completed against a local model fixture. The APK passed signature and size checks in the [release build](https://github.com/satyamtiwari00/CodeByte/actions/runs/48256070622).
+
+The APK is a debug-signed preview. Commercial provider credentials and physical Android devices still need verification. Plugin packs configure declared capabilities. Storage and sandbox implementation live in the Android app.
+
+[Download APK](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.6.0-preview-50fe194/CodeByte-v0.6.0-preview.apk) · [SHA-256 checksum](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.6.0-preview-50fe194/SHA256SUMS.txt) · [Plugin guide](https://github.com/satyamtiwari00/CodeByte/blob/v0.6.0-preview-50fe194/docs/plugins.md)
+
 ## v0.5.0-preview-3563fa5
 
 **Published 9 December 2026 · Android preview · 82.0 KiB APK**
