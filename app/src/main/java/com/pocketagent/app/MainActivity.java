@@ -318,9 +318,13 @@ public class MainActivity extends Activity {
             + "Every proposed MCP call requires approval before its arguments leave the app.";
     if (!integrations.activeGuidance().isEmpty()) message += "\n\nEnabled plugin guidance and skills are included.";
     if (!integrations.contextAttachment().isEmpty()) message += "\n\nYour attached connector response is included.";
-    new AlertDialog.Builder(this).setTitle("Start coding session").setMessage(message)
-            .setPositiveButton("Send", (dialog, which) -> startSession(question))
-            .setNegativeButton("Cancel", null).show();
+    if (getPreferences(0).getBoolean("confirmModelSend", false)) {
+        new AlertDialog.Builder(this).setTitle("Start coding session").setMessage(message)
+                .setPositiveButton("Send", (dialog, which) -> startSession(question))
+                .setNegativeButton("Cancel", null).show();
+    } else {
+        startSession(question);
+    }
  }
  void startSession(String question) {
     try {

@@ -114,6 +114,17 @@ final class ProviderSettings {
         }
         contents.addView(options);
         app.gap(contents, 18);
+        contents.addView(app.title("Privacy", 19));
+        contents.addView(app.caption("Your selected provider receives prompts, recent chat, attached files, and up to 40,000 characters of project context. Enabled tools may request more project data."));
+        Switch confirm = new Switch(app);
+        confirm.setText("Confirm before each message");
+        confirm.setTextColor(app.fg);
+        confirm.setChecked(app.getPreferences(0).getBoolean("confirmModelSend", false));
+        confirm.setEnabled(!app.busy);
+        confirm.setOnCheckedChangeListener((button, checked) ->
+                app.getPreferences(0).edit().putBoolean("confirmModelSend", checked).apply());
+        contents.addView(confirm);
+        app.gap(contents, 18);
         contents.addView(app.title("Model providers", 19));
         if (app.busy) {
             contents.addView(app.caption("Stop the running session to change providers or appearance."));
