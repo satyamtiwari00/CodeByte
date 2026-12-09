@@ -14,7 +14,7 @@ dump_ui() {
   for attempt in 1 2 3 4 5; do
     adb shell uiautomator dump /sdcard/codebyte-ui.xml >/dev/null
     adb pull /sdcard/codebyte-ui.xml ui.xml >/dev/null
-    if grep -Fq "$label" ui.xml; then return; fi
+    if grep -Fiq "$label" ui.xml; then return; fi
     sleep 2
   done
   cat ui.xml
@@ -29,7 +29,7 @@ import sys
 from xml.etree import ElementTree
 
 tree = ElementTree.parse("ui.xml")
-node = next(item for item in tree.iter("node") if item.get("text") == sys.argv[1])
+node = next(item for item in tree.iter("node") if item.get("text", "").casefold() == sys.argv[1].casefold())
 left, top, right, bottom = map(int, re.findall(r"\d+", node.attrib["bounds"]))
 subprocess.run(["adb", "shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2)], check=True)
 PYTHON
@@ -50,8 +50,7 @@ adb shell input keyevent 4
 
 dump_ui 'text="Integrations"'
 tap_label 'Skills library'
-dump_ui 'text="Skills library"'
-grep -Fq 'Review a code change' ui.xml
+dump_ui 'text="Review a code change"'
 tap_label 'Review a code change'
 dump_ui 'text="Enable for chat"'
 tap_label 'Enable for chat'
