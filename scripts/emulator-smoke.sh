@@ -21,21 +21,47 @@ dump_ui() {
   return 1
 }
 
-dump_ui 'content-desc="CodeByte"'
-adb shell pidof com.pocketagent.app
-grep -Fq 'Projects' ui.xml
-grep -Fq 'Settings' ui.xml
-python3 - <<'PY'
+tap_label() {
+  python3 - "$1" <<'PYTHON'
 import re
 import subprocess
+import sys
 from xml.etree import ElementTree
 
 tree = ElementTree.parse("ui.xml")
-tools = next(node for node in tree.iter("node") if node.get("text") == "Tools")
-left, top, right, bottom = map(int, re.findall(r"\d+", tools.attrib["bounds"]))
+node = next(item for item in tree.iter("node") if item.get("text") == sys.argv[1])
+left, top, right, bottom = map(int, re.findall(r"\d+", node.attrib["bounds"]))
 subprocess.run(["adb", "shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2)], check=True)
-PY
+PYTHON
+}
+
+dump_ui 'content-desc="CodeByte"'
+adb shell pidof com.pocketagent.app
+grep -Fq 'Projects' ui.xml
+tap_label 'Tools'
 dump_ui 'text="Integrations"'
 grep -Fq 'Run parallel agents' ui.xml
 grep -Fq 'Add MCP or REST connector' ui.xml
-grep -Fq 'Add plugin manifest' ui.xml
+tap_label 'Browse connector catalog'
+dump_ui 'text="Connector catalog"'
+grep -Fq 'Search the public MCP Registry' ui.xml
+grep -Fq 'GitHub MCP' ui.xml
+adb shell input keyevent 4
+
+dump_ui 'text="Integrations"'
+tap_label 'Skills library'
+dump_ui 'text="Skills library"'
+grep -Fq 'Review a code change' ui.xml
+tap_label 'Review a code change'
+dump_ui 'text="Enable for chat"'
+tap_label 'Enable for chat'
+dump_ui 'Review a code change · enabled'
+adb shell input keyevent 4
+
+dump_ui 'text="Integrations"'
+tap_label 'Settings'
+dump_ui 'text="Model providers"'
+tap_label 'Browse provider presets'
+dump_ui 'text="Provider presets"'
+grep -Fq 'OpenRouter Free Models Router' ui.xml
+grep -Fq 'DeepSeek' ui.xml

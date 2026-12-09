@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "id": "codebyte-starter",
+  "name": "CodeByte Starter",
+  "providers": [
+    {"name":"OpenRouter","adapter":"openai-chat","url":"https://openrouter.ai/api/v1"},
+    {"name":"OpenRouter Free Models Router","adapter":"openai-chat","url":"https://openrouter.ai/api/v1","model":"openrouter/free"},
+    {"name":"NVIDIA NIM","adapter":"openai-chat","url":"https://integrate.api.nvidia.com/v1"},
+    {"name":"OpenAI","adapter":"openai-chat","url":"https://api.openai.com/v1"},
+    {"name":"Anthropic","adapter":"anthropic-messages","url":"https://api.anthropic.com/v1"},
+    {"name":"DeepSeek","adapter":"openai-chat","url":"https://api.deepseek.com"},
+    {"name":"Google Gemini","adapter":"gemini-content","url":"https://generativelanguage.googleapis.com/v1beta"}
+  ],
+  "connectors": [
+    {"name":"GitHub MCP","kind":"MCP","url":"https://api.githubcopilot.com/mcp/"},
+    {"name":"GitHub repository REST","kind":"REST","url":"https://api.github.com/repos/"}
+  ],
+  "skills": [
+    {
+      "name":"Review a code change",
+      "markdown":"Inspect the relevant files. Identify concrete regressions first, with file paths. End with verification steps appropriate for the project. Clearly distinguish tests you observed from suggested tests."
+    },
+    {
+      "name":"Debug a failed build",
+      "markdown":"Locate the first actionable error. Compare the logs with the project configuration and propose the smallest practical fix. Ask for missing logs instead of guessing."
+    }
+  ]
+}

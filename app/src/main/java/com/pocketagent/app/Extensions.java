@@ -13,9 +13,14 @@ final class Extensions {
         final String kind;
         final URI url;
         final String token;
+        final String authHeader;
 
         Connection(String name, String kind, String url, String token) throws IOException {
-            if (!name.matches("[A-Za-z0-9 _.-]{1,48}") || name.trim().isEmpty()) {
+            this(name, kind, url, token, "Authorization");
+        }
+
+        Connection(String name, String kind, String url, String token, String authHeader) throws IOException {
+            if (name.length() > 48 || name.trim().isEmpty() || name.matches("(?s).*[\\p{Cntrl}].*")) {
                 throw new IOException("Enter a connector name (1–48 characters)");
             }
             if (!kind.equals("MCP") && !kind.equals("REST")) throw new IOException("Invalid connector type");
@@ -26,18 +31,19 @@ final class Extensions {
             this.kind = kind;
             this.url = ApiTransport.https(url, kind.equals("REST"));
             this.token = token;
+            this.authHeader = CustomAdapter.checkedHeader(authHeader);
         }
 
         Connection(JSONObject json) throws Exception {
-            this(json.getString("name"), json.getString("kind"), json.getString("url"), json.optString("token"));
+            this(json.getString("name"), json.getString("kind"), json.getString("url"), json.optString("token"), json.optString("authHeader", "Authorization"));
         }
 
         JSONObject json() throws Exception {
-            return new JSONObject().put("name", name).put("kind", kind).put("url", url.toString()).put("token", token);
+            return new JSONObject().put("name", name).put("kind", kind).put("url", url.toString()).put("token", token).put("authHeader", authHeader);
         }
 
         McpClient mcp(ApiTransport.RequestGroup group) throws IOException {
-            return new McpClient(url.toString(), token, group);
+            return new McpClient(url.toString(), authHeader, token, group);
         }
 
         String request(String method, JSONObject data, ApiTransport.RequestGroup group) throws Exception {
@@ -46,10 +52,16 @@ final class Extensions {
             }
             Map<String, String> headers = new LinkedHashMap<>();
             headers.put("Accept", "application/json, text/plain");
-            if (!token.isEmpty()) headers.put("Authorization", "Bearer " + token);
+            addCredential(headers, authHeader, token);
             if (data != null) headers.put("Content-Type", "application/json");
             return ApiTransport.request(url, method, headers, data == null ? null : data.toString(), group,
                     (input, type, response) -> ApiTransport.utf8(input, 200_000));
+        }
+    }
+
+    static void addCredential(Map<String, String> headers, String header, String token) {
+        if (!token.isEmpty()) {
+            headers.put(header, header.equalsIgnoreCase("Authorization") ? "Bearer " + token : token);
         }
     }
 
@@ -71,7 +83,7 @@ final class Extensions {
         return catalog;
     }
 
-    static JSONObject plugin(String source) throws Exception {
+    static JSONObject legacyPlugin(String source) throws Exception {
         if (source.length() > 20_000) throw new IOException("Plugin manifest exceeds the size limit");
         JSONObject raw = new JSONObject(source);
         String id = raw.getString("id");
@@ -85,18 +97,24 @@ final class Extensions {
         if (roles.length() > 3 || (roles.length() == 0 && instructions.isEmpty())) {
             throw new IOException("Supply instructions or up to three roles");
         }
+        return new JSONObject().put("version", 1).put("id", id).put("name", name)
+                .put("instructions", instructions).put("roles", roles(roles));
+    }
+
+    static JSONArray roles(JSONArray supplied) throws Exception {
         java.util.Set<String> names = new java.util.HashSet<>();
-        for (int i = 0; i < roles.length(); i++) {
-            JSONObject role = roles.getJSONObject(i);
+        JSONArray result = new JSONArray();
+        for (int i = 0; i < supplied.length(); i++) {
+            JSONObject role = supplied.getJSONObject(i);
             String label = role.getString("name").trim();
             String task = role.getString("instructions").trim();
             if (label.isEmpty() || label.length() > 40 || task.isEmpty() || task.length() > 2000
                     || !names.add(label.toLowerCase(java.util.Locale.ROOT))) {
                 throw new IOException("Each role requires a unique name and instructions");
             }
+            result.put(new JSONObject().put("name", label).put("instructions", task));
         }
-        return new JSONObject().put("version", 1).put("id", id).put("name", name)
-                .put("instructions", instructions).put("roles", roles);
+        return result;
     }
 
     static String clip(String input, int length) {

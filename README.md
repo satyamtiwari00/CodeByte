@@ -27,6 +27,14 @@ Download the **[v0.4.0 Android preview](https://github.com/satyamtiwari00/CodeBy
 | Connectors and plugins | Browse MCP tools, make HTTPS REST requests, and add specialist roles through JSON manifests. |
 | Model providers | Configure an OpenAI-compatible, Anthropic Messages, or Gemini endpoint with your own model ID and credentials. |
 
+## Plugin harness
+
+Version 2 packages can register model provider presets, REST or MCP connector presets, skills, and agent roles without an APK rebuild. See the [plugin author guide](docs/plugins.md) for the manifest format and a custom API example.
+
+- **Settings → Browse provider presets** includes OpenRouter, its Free Models Router, NVIDIA NIM, OpenAI, Anthropic, DeepSeek, and Gemini. Save multiple profiles with separate keys. A custom JSON adapter maps HTTPS request and response fields for additional APIs.
+- **Tools → Browse connector catalog** searches the public MCP Registry. Browse a saved server's tools, prompts, and resources, or enable up to four MCP servers for chat.
+- **Tools → Skills library** imports Markdown skills and controls which instructions a chat receives. The Android file picker accepts plugin JSON and `SKILL.md`.
+
 ## Quick start
 
 1. Open **Settings** and select an API format. Enter a base URL, model ID, and API key if your provider requires one.
@@ -46,9 +54,9 @@ Enter a model ID available to your API account. Compatible gateways must support
 
 ### Connectors and MCP
 
-- **MCP over Streamable HTTP.** Add the server’s HTTPS endpoint and an optional bearer token. Browse its tools, inspect input schemas, and send JSON arguments from Tools. Enable one MCP server to expose its catalog in an Agent session. CodeByte displays the destination and arguments for approval before each proposed tool call.
+- **MCP over Streamable HTTP.** Add the server’s HTTPS endpoint and an optional bearer token. Browse its tools, inspect input schemas, and send JSON arguments from Tools. Enable up to four MCP servers to expose their catalogs in an Agent session. CodeByte displays the destination and arguments for approval before each proposed tool call.
 - **REST.** Save an HTTPS endpoint with optional bearer authentication and send GET or JSON POST requests. The GitHub preset starts with the GitHub repository API. Inspect a connector result before attaching it to your next conversation.
-- **Companion MCP server.** The Python server exposes a read-only workspace listing and file reader. It supports stdio for desktop MCP clients and loopback Streamable HTTP with a bearer token. To use it from Android, put an HTTPS reverse proxy in front of the loopback listener and connect to the proxy’s `/mcp` URL.
+- **Companion MCP server.** The Python server exposes a read-only workspace listing, file reader, review prompt, and file index resource. It supports stdio for desktop MCP clients and loopback Streamable HTTP with a bearer token. To use it from Android, put an HTTPS reverse proxy in front of the loopback listener and connect to the proxy’s `/mcp` URL.
 
 ```bash
 python3 server/codebyte_mcp.py --workspace /path/to/project
@@ -60,7 +68,7 @@ python3 server/codebyte_mcp.py --workspace /path/to/project --http-port 8095
 
 **Run parallel agents** launches up to three read-only specialists using the selected model, followed by a coordinator that incorporates their results. Only the coordinator proposes edits or MCP calls. The default roles are Planner, Reviewer, and Maintainer.
 
-Under **Tools → Add plugin manifest**, paste a version 1 manifest, save it, and enable it. A manifest can supply coordinator guidance, up to three specialist roles, or both. The app reads declarations and instructions from the manifest.
+Under **Tools → Add plugin manifest**, paste a version 1 or version 2 manifest, save it, and enable its guidance. A manifest can supply coordinator guidance, up to three specialist roles, or both. The app reads declarations and instructions from the manifest.
 
 ```json
 {

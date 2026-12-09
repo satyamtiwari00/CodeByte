@@ -78,7 +78,7 @@ public final class IntegrationTest {
     }
 
     @Test public void manifestDoesNotGrantExtraCapabilities() throws Exception {
-        JSONObject parsed = Extensions.plugin("{\"version\":1,\"id\":\"demo\",\"name\":\"Demo\","
+        JSONObject parsed = HarnessManifest.parse("{\"version\":1,\"id\":\"demo\",\"name\":\"Demo\","
                 + "\"instructions\":\"Review code\",\"command\":\"arbitrary\",\"token\":\"example\"}");
         assertFalse(parsed.has("command"));
         assertFalse(parsed.has("token"));
@@ -87,4 +87,51 @@ public final class IntegrationTest {
             fail("credential-bearing endpoints must be rejected");
         } catch (java.io.IOException expected) {}
     }
+
+    @Test public void customAdaptersMapTypedPromptAndNestedResponse() throws Exception {
+        JSONObject config = new JSONObject().put("body", new JSONObject()
+                .put("input", "${messages}").put("version", "${model}").put("system", "${system}"))
+                .put("response", "/result/0/value~1text").put("authHeader", "X-API-Key");
+        CustomAdapter adapter = new CustomAdapter(config);
+        ModelGateway.Profile profile = new ModelGateway.Profile(3, "https://fixture.example/api/generate",
+                "example-model", "fixture-key", false, adapter);
+        JSONArray messages = new JSONArray().put(new JSONObject().put("role", "user").put("content", "Hi"));
+        ModelGateway.Request request = ModelGateway.encode(profile, messages);
+        assertEquals("/api/generate", request.endpoint.getPath());
+        assertEquals("fixture-key", request.headers.get("X-API-Key"));
+        assertEquals("example-model", request.body.getString("version"));
+        assertEquals("Hi", request.body.getJSONArray("input").getJSONObject(0).getString("content"));
+        assertEquals("answer", adapter.extract(new JSONObject("{\"result\":[{\"value/text\":\"answer\"}]}")));
+    }
+
+    @Test public void packagesNeverImportAuthenticationSecrets() throws Exception {
+        JSONObject raw = new JSONObject("{\"version\":2,\"id\":\"fixture\",\"name\":\"Fixture\","
+                + "\"providers\":[{\"name\":\"Model\",\"adapter\":\"openai-chat\",\"url\":\"https://example.org/v1\",\"key\":\"example-key\"}],"
+                + "\"connectors\":[{\"name\":\"MCP fixture\",\"kind\":\"MCP\",\"url\":\"https://example.org/mcp\",\"token\":\"example-token\"}],"
+                + "\"skills\":[{\"name\":\"Tests\",\"markdown\":\"Review tests carefully.\"}]}");
+        JSONObject parsed = HarnessManifest.parse(raw.toString());
+        assertEquals(1, parsed.getJSONArray("skills").length());
+        assertFalse(parsed.toString().contains("example-key"));
+        assertFalse(parsed.toString().contains("example-token"));
+        assertEquals(parsed.toString(), HarnessManifest.parse(parsed.toString()).toString());
+    }
+
+    @Test public void skillFrontmatterCreatesAReusablePackage() throws Exception {
+        JSONObject pack = HarnessManifest.skillPackage("---\nname: api-review\ndescription: Review API wrappers.\n---"
+                + "\n\n# Review\nCheck error handling.", "");
+        assertEquals("api-review", pack.getString("id"));
+        assertTrue(pack.getJSONArray("skills").getJSONObject(0).getString("markdown").contains("# Review"));
+    }
+
+    @Test public void registryFiltersTemplatesAndDistinguishesCollidingToolNames() throws Exception {
+        JSONObject payload = new JSONObject("{\"servers\":["
+                + "{\"server\":{\"name\":\"example/one\",\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://test.example/mcp\"}]}},"
+                + "{\"server\":{\"name\":\"example/template\",\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://{org}.example/mcp\"}]}},"
+                + "{\"server\":{\"name\":\"example/legacy\",\"remotes\":[{\"type\":\"sse\",\"url\":\"https://test.example/sse\"}]}}]}");
+        JSONArray result = McpRegistry.remotes(payload);
+        assertEquals(1, result.length());
+        assertEquals("https://test.example/mcp", result.getJSONObject(0).getString("url"));
+        assertNotEquals(McpHub.alias(0, "lookup"), McpHub.alias(1, "lookup"));
+    }
+
 }

@@ -9,7 +9,16 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 final class ModelGateway {
-    static final String[] FORMATS = {"OpenAI-compatible", "Anthropic Messages", "Gemini generateContent"};
+    static final String[] FORMATS = {"OpenAI-compatible", "Anthropic Messages", "Gemini generateContent", "Custom JSON API"};
+
+    static final String[] ADAPTERS = {"openai-chat", "anthropic-messages", "gemini-content", "custom-json"};
+
+    static int adapterIndex(String id) throws IOException {
+        for (int index = 0; index < ADAPTERS.length; index++) {
+            if (ADAPTERS[index].equals(id)) return index;
+        }
+        throw new IOException("Unknown provider adapter: " + id);
+    }
 
     static final class Profile {
         final int format;
@@ -17,13 +26,19 @@ final class ModelGateway {
         final String model;
         final String key;
         final boolean stream;
+        final CustomAdapter custom;
 
         Profile(int format, String base, String model, String key, boolean stream) {
+            this(format, base, model, key, stream, null);
+        }
+
+        Profile(int format, String base, String model, String key, boolean stream, CustomAdapter custom) {
             this.format = format >= 0 && format < FORMATS.length ? format : 0;
             this.base = base;
             this.model = model;
             this.key = key;
-            this.stream = stream;
+            this.stream = stream && this.format < 2;
+            this.custom = custom;
         }
     }
 
@@ -45,8 +60,10 @@ final class ModelGateway {
         return ApiTransport.request(request.endpoint, "POST", request.headers, request.body.toString(), group,
                 (input, type, response) -> {
                     if (!ApiTransport.isEventStream(type)) {
-                        return extract(profile.format, new JSONObject(ApiTransport.utf8(input, 1_000_000)));
+                        JSONObject packet = new JSONObject(ApiTransport.utf8(input, 1_000_000));
+                        return profile.format == 3 ? profile.custom.extract(packet) : extract(profile.format, packet);
                     }
+                    if (profile.format == 3) throw new IOException("Custom providers must return JSON");
                     StringBuilder result = new StringBuilder();
                     long[] lastUpdate = {0};
                     ApiTransport.events(input, group, event -> {
@@ -71,15 +88,21 @@ final class ModelGateway {
     static Request encode(Profile profile, JSONArray messages) throws Exception {
         String base = ApiTransport.https(profile.base).toString().replaceAll("/+$", "");
         if (profile.model.isEmpty() || profile.model.length() > 200) throw new IOException("Enter a model ID");
+        if (profile.format == 3) {
+            if (profile.custom == null) throw new IOException("Configure the custom JSON adapter");
+            return profile.custom.encode(ApiTransport.https(profile.base), profile.model, profile.key, messages);
+        }
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("Content-Type", "application/json; charset=utf-8");
         headers.put("Accept", profile.stream ? "text/event-stream, application/json" : "application/json");
         JSONObject body = new JSONObject();
         if (profile.format == 0) {
             if (!profile.key.isEmpty()) headers.put("Authorization", "Bearer " + profile.key);
-            return new Request(URI.create(base + "/chat/completions"), headers,
-                    body.put("model", profile.model).put("messages", messages)
-                            .put("max_tokens", 4096).put("stream", profile.stream));
+            URI endpoint = URI.create(base + "/chat/completions");
+            String tokenLimit = "api.openai.com".equalsIgnoreCase(endpoint.getHost())
+                    ? "max_completion_tokens" : "max_tokens";
+            return new Request(endpoint, headers, body.put("model", profile.model).put("messages", messages)
+                    .put(tokenLimit, 4096).put("stream", profile.stream));
         }
 
         StringBuilder system = new StringBuilder();

@@ -2,9 +2,9 @@ package com.pocketagent.app;
 import android.app.*;import android.os.*;import android.content.*;import android.view.*;import android.widget.*;import android.webkit.*;import android.security.keystore.*;
 import org.json.*;import java.io.*;import java.net.*;import java.nio.charset.StandardCharsets;import java.nio.file.*;import java.util.*;import javax.crypto.*;import javax.crypto.spec.GCMParameterSpec;import java.security.KeyStore;
 public class MainActivity extends Activity {
- LinearLayout root,body; EditText prompt; TextView output; Button send; File workspace; String base,model,key=""; JSONArray history=new JSONArray(); volatile boolean busy=false; final int PICK=12,EXPORT=13; File exporting;
- int bg=AstryxTokens.BODY,fg=AstryxTokens.TEXT,muted=AstryxTokens.SECONDARY,surface=AstryxTokens.SURFACE,line=AstryxTokens.BORDER,accent=AstryxTokens.ACCENT; String page="Agent",mode="Agent"; LinearLayout quick; ScrollView chatScroll; TextView status; AgentSession activeSession; IntegrationsScreen integrations; android.app.AlertDialog pendingToolApproval; int modelFormat; final int EXPORT_PROJECT=14; String projectId="default"; boolean streamResponses=true; File projectRoot; final int MAX_PROJECTS=20; boolean highlighting=false;
- @Override public void onCreate(Bundle b){super.onCreate(b);projectRoot=new File(getFilesDir(),"projects");projectRoot.mkdirs();projectId=getPreferences(0).getString("project","default");if(!projectId.matches("[A-Za-z0-9_-]{1,40}"))projectId="default";workspace=projectDirectory(projectId);workspace.mkdirs();base=getPreferences(0).getString("base","");try{history=new JSONArray(getPreferences(0).getString(historyKey(),"[]"));}catch(Exception ignored){}model=getPreferences(0).getString("model","");streamResponses=getPreferences(0).getBoolean("stream",true);modelFormat=getPreferences(0).getInt("modelFormat",0);try{key=loadSecret("");}catch(Exception ignored){} integrations=new IntegrationsScreen(this);home();}
+ LinearLayout root,body; EditText prompt; TextView output; Button send; File workspace; JSONArray history=new JSONArray(); volatile boolean busy=false; final int PICK=12,EXPORT=13; File exporting;
+ int bg=AstryxTokens.BODY,fg=AstryxTokens.TEXT,muted=AstryxTokens.SECONDARY,surface=AstryxTokens.SURFACE,line=AstryxTokens.BORDER,accent=AstryxTokens.ACCENT; String page="Agent",mode="Agent"; LinearLayout quick; ScrollView chatScroll; TextView status; AgentSession activeSession; IntegrationsScreen integrations; ProviderSettings providers; android.app.AlertDialog pendingToolApproval; final int EXPORT_PROJECT=14, IMPORT_EXTENSION=15; String projectId="default"; File projectRoot; final int MAX_PROJECTS=20; boolean highlighting=false;
+ @Override public void onCreate(Bundle b){super.onCreate(b);projectRoot=new File(getFilesDir(),"projects");projectRoot.mkdirs();projectId=getPreferences(0).getString("project","default");if(!projectId.matches("[A-Za-z0-9_-]{1,40}"))projectId="default";workspace=projectDirectory(projectId);workspace.mkdirs();try{history=new JSONArray(getPreferences(0).getString(historyKey(),"[]"));}catch(Exception ignored){}integrations=new IntegrationsScreen(this);providers=new ProviderSettings(this);home();}
  int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
  android.graphics.drawable.GradientDrawable shape(int color,int border,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));if(border!=0)d.setStroke(dp(1),border);return d;}
  LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);return l;}
@@ -27,7 +27,7 @@ public class MainActivity extends Activity {
  LinearLayout head=horizontal();TextView mark=mono(">_",18);mark.setTextColor(accent);mark.setGravity(Gravity.CENTER);mark.setBackground(shape(surface,line,AstryxTokens.CONTROL_RADIUS));head.addView(mark,new LinearLayout.LayoutParams(dp(42),dp(42)));LinearLayout brand=vertical();brand.setPadding(dp(11),0,0,0);TextView brandTitle=title("CodeByte",20);brandTitle.setContentDescription("CodeByte");brandTitle.setSingleLine(true);brand.addView(brandTitle);TextView subtitle=caption("CODING WORKSPACE");subtitle.setSingleLine(true);subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);brand.addView(subtitle);head.addView(brand,new LinearLayout.LayoutParams(0,-2,1));Button projectButton=button("Projects",()->projects());projectButton.setContentDescription("Projects");head.addView(projectButton);root.addView(head);gap(root,12);
  body=vertical();root.addView(body,new LinearLayout.LayoutParams(-1,0,1));gap(root,8);
  LinearLayout bar=horizontal();bar.setBackground(shape(surface,line,16));bar.setPadding(dp(5),dp(5),dp(5),dp(5));for(String s:new String[]{"Agent","Files","Tools","Settings"}){Button b=button(s,()->{if(s.equals("Agent"))home();else if(s.equals("Files"))files();else if(s.equals("Tools"))integrations.show();else settings();});boolean active=page.equals(s);b.setBackground(shape(active?AstryxTokens.SELECTED:surface,0,11));b.setTextColor(active?accent:muted);addWeighted(bar,b,s.equals("Settings")?0:4);}root.addView(bar);}
- void home(){page="Agent";shell();LinearLayout top=horizontal();TextView heading=title(projectId.equals("default")?"Session":projectId,18);top.addView(heading,new LinearLayout.LayoutParams(0,-2,1));top.addView(button("+ New chat",()->{if(!busy){history=new JSONArray();persistHistory();home();}}));body.addView(top);status=caption(busy?"● Working · waiting for model":model.isEmpty()?"○ No model connected":"● "+model);status.setTextColor(busy?accent:muted);status.setSingleLine(true);status.setEllipsize(android.text.TextUtils.TruncateAt.END);body.addView(status);gap(body,8);
+ void home(){page="Agent";shell();LinearLayout top=horizontal();TextView heading=title(projectId.equals("default")?"Session":projectId,18);top.addView(heading,new LinearLayout.LayoutParams(0,-2,1));top.addView(button("+ New chat",()->{if(!busy){history=new JSONArray();persistHistory();home();}}));body.addView(top);String model=modelProfile().model;status=caption(busy?"● Working · waiting for model":model.isEmpty()?"○ No model connected":"● "+model);status.setTextColor(busy?accent:muted);status.setSingleLine(true);status.setEllipsize(android.text.TextUtils.TruncateAt.END);body.addView(status);gap(body,8);
  chatScroll=new ScrollView(this);chatScroll.setFillViewport(true);LinearLayout content=vertical();content.setPadding(0,dp(4),0,dp(12));quick=vertical();if(history.length()==0&&!busy){gap(quick,18);TextView emblem=mono("WORKSPACE / READY",12);emblem.setTextColor(muted);quick.addView(emblem);quick.addView(title("Start a coding session",24));quick.addView(text("Work with your project files, plan changes, or investigate a problem.",16));gap(quick,12);for(String[] item:new String[][]{{"Build a website","Create a responsive website for my project."},{"Find and fix a bug","Inspect my project and identify a bug."},{"Understand my code","Explain the structure of my current project."}}){Button b=button(item[0]+"   ›",()->{prompt.setText(item[1]);prompt.setSelection(prompt.length());prompt.requestFocus();});b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);quick.addView(b);gap(quick,7);}}content.addView(quick);
  output=text("",15);output.setTextIsSelectable(true);output.setVisibility(history.length()==0&&!busy?View.GONE:View.VISIBLE);content.addView(output);chatScroll.addView(content);body.addView(chatScroll,new LinearLayout.LayoutParams(-1,0,1));gap(body,8);
  LinearLayout composer=vertical();composer.setBackground(shape(surface,line,AstryxTokens.PANEL_RADIUS));composer.setPadding(dp(10),dp(10),dp(10),dp(10));prompt=field("","Ask, plan, or build…");prompt.setBackgroundColor(android.graphics.Color.TRANSPARENT);prompt.setMinLines(2);prompt.setMaxLines(5);prompt.setGravity(Gravity.TOP);composer.addView(prompt);
@@ -35,80 +35,16 @@ public class MainActivity extends Activity {
  void refreshChat(){if(output==null||!page.equals("Agent"))return;android.text.SpannableStringBuilder b=new android.text.SpannableStringBuilder();for(int i=0;i<history.length();i++){JSONObject m=history.optJSONObject(i);if(m==null)continue;boolean user=m.optString("role").equals("user");int start=b.length();b.append(user?"YOU":"CODEBYTE").append("\n");b.setSpan(new android.text.style.ForegroundColorSpan(user?muted:accent),start,b.length(),33);b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),start,b.length(),33);b.append(m.optString("content")).append("\n\n");}if(busy)b.append("Working…");output.setText(b);output.setVisibility(b.length()==0?View.GONE:View.VISIBLE);quick.setVisibility(b.length()==0?View.VISIBLE:View.GONE);chatScroll.post(()->chatScroll.fullScroll(View.FOCUS_DOWN));}
  String renderHistory(){StringBuilder b=new StringBuilder();for(int i=0;i<history.length();i++){JSONObject m=history.optJSONObject(i);if(m!=null)b.append(m.optString("role").equals("user")?"YOU\n":"AGENT\n").append(m.optString("content")).append("\n\n");}return b.length()==0?"Ask me to inspect or modify your project. Configure an API first.":b.toString();}
  void settings() {
-    page = "Settings";
-    shell();
-    ScrollView scroll = new ScrollView(this);
-    LinearLayout form = vertical();
-    scroll.addView(form);
-    body.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-    form.addView(title("Model settings", 24));
-
-    Spinner format = new Spinner(this);
-    ArrayAdapter<String> formats = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, ModelGateway.FORMATS);
-    formats.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-    format.setAdapter(formats);
-    format.setSelection(modelProfile().format);
-    form.addView(caption("API FORMAT"));
-    form.addView(format);
-
-    EditText url = field(base, "HTTPS API base URL");
-    EditText modelId = field(model, "Model ID");
-    EditText token = field(key, "API key, if required");
-    token.setInputType(129);
-    form.addView(caption("API BASE URL"));
-    form.addView(url);
-    form.addView(caption("MODEL ID"));
-    form.addView(modelId);
-    form.addView(caption("API KEY"));
-    form.addView(token);
-    Switch streamSwitch = new Switch(this);
-    streamSwitch.setText("Stream model responses");
-    streamSwitch.setTextColor(fg);
-    streamSwitch.setChecked(streamResponses);
-    TextView hint = caption("");
-    form.addView(hint);
-    form.addView(streamSwitch);
-    format.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-        @Override public void onItemSelected(AdapterView<?> parent, View view, int index, long id) {
-            String[] examples = {"OpenAI-compatible base usually ends in /v1.",
-                    "Anthropic example: https://api.anthropic.com/v1",
-                    "Gemini example: https://generativelanguage.googleapis.com/v1beta"};
-            hint.setText(examples[index]);
-            streamSwitch.setEnabled(index != 2);
-        }
-        @Override public void onNothingSelected(AdapterView<?> parent) {}
-    });
-    gap(form, 12);
-    form.addView(primary("Save configuration", () -> {
-        if (busy) {
-            toast("Stop the current request before changing providers");
-            return;
-        }
-        try {
-            String selectedBase = ApiTransport.https(url.getText().toString()).toString().replaceAll("/+$", "");
-            String selectedModel = modelId.getText().toString().trim();
-            if (selectedModel.isEmpty() || selectedModel.length() > 200) throw new IOException("Enter a model ID");
-            String selectedKey = token.getText().toString().trim();
-            if (selectedKey.length() > 4096 || selectedKey.contains("\n") || selectedKey.contains("\r")) {
-                throw new IOException("Invalid API key");
-            }
-            saveSecret("", selectedKey);
-            base = selectedBase;
-            model = selectedModel;
-            key = selectedKey;
-            modelFormat = format.getSelectedItemPosition();
-            streamResponses = streamSwitch.isChecked();
-            getPreferences(0).edit().putString("base", base).putString("model", model)
-                    .putInt("modelFormat", modelFormat).putBoolean("stream", streamResponses).apply();
-            home();
-        } catch (Exception error) {
-            toast(error.getMessage());
-        }
-    }));
-    form.addView(caption("Keys are encrypted with Android Keystore. Your model provider receives the session data you approve."));
+    providers.show();
  }
  ModelGateway.Profile modelProfile() {
-    return new ModelGateway.Profile(modelFormat, base, model, key, streamResponses && modelFormat != 2);
+    return providers.active();
+ }
+ void pickExtension() {
+    Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+    picker.setType("*/*");
+    picker.addCategory(Intent.CATEGORY_OPENABLE);
+    startActivityForResult(picker, IMPORT_EXTENSION);
  }
  javax.crypto.SecretKey secret()throws Exception{KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);if(!ks.containsAlias("pocket_key")){KeyGenerator g=KeyGenerator.getInstance("AES","AndroidKeyStore");g.init(new KeyGenParameterSpec.Builder("pocket_key",KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());g.generateKey();}return (javax.crypto.SecretKey)ks.getKey("pocket_key",null);}
  void saveSecret(String namespace, String value) throws Exception {
@@ -137,21 +73,23 @@ public class MainActivity extends Activity {
  static class CodeSpan extends android.text.style.ForegroundColorSpan{CodeSpan(int color){super(color);}}
  void searchWorkspace(){page="Files";shell();body.addView(title("Search workspace",24));EditText q=field("","Filename or code text");body.addView(q);gap(body,8);LinearLayout results=vertical();ScrollView scroll=new ScrollView(this);scroll.addView(results);Button go=primary("Search",()->{String term=q.getText().toString().trim().toLowerCase(Locale.ROOT);results.removeAllViews();if(term.isEmpty())return;ArrayList<File> list=new ArrayList<>();collect(workspace,list);int count=0;for(File f:list){if(count>=40)break;try{String path=rel(f);String content=read(f);if(path.toLowerCase(Locale.ROOT).contains(term)||content.toLowerCase(Locale.ROOT).contains(term)){results.addView(button(path,()->edit(f)));gap(results,5);count++;}}catch(Exception ignored){}}if(count==0)results.addView(caption("No matching files"));});body.addView(go);gap(body,8);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));}
  void edit(File f){page="Files";shell();body.addView(button("‹  Back to files",()->files()));body.addView(mono(rel(f),16));EditText e=field("","Code");e.setTypeface(android.graphics.Typeface.MONOSPACE);e.setTextSize(14);e.setBackground(shape(AstryxTokens.CODE,line,8));e.setGravity(Gravity.TOP);e.setHorizontallyScrolling(true);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);e.setTypeface(android.graphics.Typeface.MONOSPACE);try{if(f.exists())e.setText(read(f));}catch(Exception x){toast(x.getMessage());}addSyntax(e);body.addView(e,new LinearLayout.LayoutParams(-1,0,1));body.addView(primary("Save file",()->{try{write(f,e.getText().toString());toast("Saved");}catch(Exception x){toast(x.getMessage());}}));body.addView(button("Export file",()->{if(!f.exists()){toast("Save first");return;}exporting=f;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/octet-stream");i.putExtra(Intent.EXTRA_TITLE,f.getName());startActivityForResult(i,EXPORT);}));if(f.getName().endsWith(".html"))body.addView(button("Preview HTML (scripts off)",()->{shell();WebView web=new WebView(this);web.getSettings().setJavaScriptEnabled(false);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setBlockNetworkLoads(true);body.addView(web,new LinearLayout.LayoutParams(-1,0,1));web.loadDataWithBaseURL(null,e.getText().toString(),"text/html","UTF-8",null);}));}
- @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(result!=RESULT_OK||data==null)return;try{if(req==EXPORT_PROJECT){ArrayList<File> list=new ArrayList<>();collect(workspace,list);try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(getContentResolver().openOutputStream(data.getData()))){for(File f:list){zip.putNextEntry(new java.util.zip.ZipEntry(rel(f)));Files.copy(f.toPath(),zip);zip.closeEntry();}}toast("Workspace exported");}else if(req==PICK){String name="imported.txt";try(android.database.Cursor c=getContentResolver().query(data.getData(),null,null,null,null)){if(c!=null&&c.moveToFirst()){int idx=c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(idx>=0)name=c.getString(idx);}}File f=safe(name);if(f.exists())throw new IOException("File already exists");try(InputStream in=getContentResolver().openInputStream(data.getData())){byte[] bytes=limited(in,250000);write(f,new String(bytes,StandardCharsets.UTF_8));}files();}else if(req==EXPORT&&exporting!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){Files.copy(exporting.toPath(),out);}toast("Exported");}}catch(Exception e){toast(e.getMessage());}}
+ @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(result!=RESULT_OK||data==null)return;try{if(req==IMPORT_EXTENSION){try(InputStream input=getContentResolver().openInputStream(data.getData())){if(input==null)throw new IOException("Unable to open this file");integrations.importText(ApiTransport.utf8(input,48000));}return;}if(req==EXPORT_PROJECT){ArrayList<File> list=new ArrayList<>();collect(workspace,list);try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(getContentResolver().openOutputStream(data.getData()))){for(File f:list){zip.putNextEntry(new java.util.zip.ZipEntry(rel(f)));Files.copy(f.toPath(),zip);zip.closeEntry();}}toast("Workspace exported");}else if(req==PICK){String name="imported.txt";try(android.database.Cursor c=getContentResolver().query(data.getData(),null,null,null,null)){if(c!=null&&c.moveToFirst()){int idx=c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(idx>=0)name=c.getString(idx);}}File f=safe(name);if(f.exists())throw new IOException("File already exists");try(InputStream in=getContentResolver().openInputStream(data.getData())){byte[] bytes=limited(in,250000);write(f,new String(bytes,StandardCharsets.UTF_8));}files();}else if(req==EXPORT&&exporting!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){Files.copy(exporting.toPath(),out);}toast("Exported");}}catch(Exception e){toast(e.getMessage());}}
  byte[] limited(InputStream in,int limit)throws Exception{ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(out.size()+n>limit)throw new IOException("Size limit exceeded");out.write(b,0,n);}return out.toByteArray();}
  void runAgent() {
     if (busy) return;
     String question = prompt.getText().toString().trim();
     if (question.isEmpty()) return;
-    if (base.isEmpty() || model.isEmpty()) {
+    ModelGateway.Profile profile = modelProfile();
+    if (profile.base.isEmpty() || profile.model.isEmpty()) {
         toast("Configure an API endpoint and model in Settings");
         return;
     }
     String message = "Send your prompt, recent history and up to 40,000 characters of project context "
-            + "to your configured model provider? The agent may read up to four additional tool results.";
+            + "to " + profile.base + "? The agent may read up to four additional tool results.";
     if (integrations.teamEnabled()) message += "\n\nParallel agents make up to three additional model calls.";
-    if (integrations.activeMcp() != null) message += "\n\nThe model will see the MCP catalog. "
+    if (!integrations.activeMcp().isEmpty()) message += "\n\nThe model will see the enabled MCP tool catalogs. "
             + "Every proposed MCP call requires approval before its arguments leave the app.";
+    if (!integrations.activeGuidance().isEmpty()) message += "\n\nEnabled plugin guidance and skills are included.";
     if (!integrations.contextAttachment().isEmpty()) message += "\n\nYour attached connector response is included.";
     new AlertDialog.Builder(this).setTitle("Start coding session").setMessage(message)
             .setPositiveButton("Send", (dialog, which) -> startSession(question))

@@ -33,6 +33,17 @@ class WorkspaceMcpTest(unittest.TestCase):
             request["params"]["arguments"]["path"] = path
             self.assertTrue(dispatch(self.root, request)["result"]["isError"], path)
 
+    def test_prompt_and_workspace_resource(self):
+        tools = dispatch(self.root, message("prompts/list"))
+        self.assertEqual(tools["result"]["prompts"][0]["name"], "review_project")
+        review = dispatch(self.root, message("prompts/get", name="review_project", arguments={"focus": "CSS"}))
+        self.assertIn("Review CSS", review["result"]["messages"][0]["content"]["text"])
+        resources = dispatch(self.root, message("resources/list"))
+        uri = resources["result"]["resources"][0]["uri"]
+        file_index = dispatch(self.root, message("resources/read", uri=uri))
+        self.assertEqual(file_index["result"]["contents"][0]["text"], "app.js")
+        self.assertIn("error", dispatch(self.root, message("resources/read", uri="file:///tmp/other")))
+
     def test_stdio_round_trip(self):
         server = Path(__file__).with_name("codebyte_mcp.py")
         requests = [message("initialize", protocolVersion="2025-06-18"),

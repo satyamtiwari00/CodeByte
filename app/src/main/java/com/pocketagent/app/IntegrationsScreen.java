@@ -12,6 +12,8 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -24,19 +26,27 @@ final class IntegrationsScreen {
     private final MainActivity activity;
     private final List<Extensions.Connection> connections = new ArrayList<>();
     private final List<JSONObject> plugins = new ArrayList<>();
-    private String selectedMcp = "";
-    private String selectedPlugin = "";
+    private final Set<String> selectedMcp = new LinkedHashSet<>();
+    private final Set<String> selectedPlugins = new LinkedHashSet<>();
+    private final Set<String> enabledSkills = new LinkedHashSet<>();
+    private JSONObject starter;
     private boolean team;
     private String attachedResult = "";
 
     IntegrationsScreen(MainActivity activity) {
         this.activity = activity;
+        try (java.io.InputStream input = activity.getAssets().open("codebyte-starter.json")) {
+            starter = HarnessManifest.parse(ApiTransport.utf8(input, 48_000));
+        } catch (Exception error) {
+            activity.toast("Bundled catalog could not be loaded");
+        }
         try {
             String stored = activity.loadSecret("extensions");
             if (stored.isEmpty()) return;
             JSONObject state = new JSONObject(stored);
-            selectedMcp = state.optString("mcp");
-            selectedPlugin = state.optString("plugin");
+            restoreSelection(selectedMcp, state.optJSONArray("mcpServers"), state.optString("mcp"));
+            restoreSelection(selectedPlugins, state.optJSONArray("activePlugins"), state.optString("plugin"));
+            restoreSelection(enabledSkills, state.optJSONArray("skills"), "");
             team = state.optBoolean("team");
             JSONArray savedConnections = state.getJSONArray("connections");
             for (int i = 0; i < savedConnections.length(); i++) {
@@ -44,7 +54,7 @@ final class IntegrationsScreen {
             }
             JSONArray savedPlugins = state.getJSONArray("plugins");
             for (int i = 0; i < savedPlugins.length(); i++) {
-                plugins.add(Extensions.plugin(savedPlugins.getJSONObject(i).toString()));
+                plugins.add(HarnessManifest.parse(savedPlugins.getJSONObject(i).toString()));
             }
         } catch (Exception error) {
             activity.toast("Saved integrations could not be loaded");
@@ -55,26 +65,87 @@ final class IntegrationsScreen {
         try {
             JSONArray connectionData = new JSONArray();
             for (Extensions.Connection connection : connections) connectionData.put(connection.json());
-            activity.saveSecret("extensions", new JSONObject().put("mcp", selectedMcp)
-                    .put("plugin", selectedPlugin).put("team", team).put("plugins", new JSONArray(plugins))
+            activity.saveSecret("extensions", new JSONObject().put("mcpServers", new JSONArray(selectedMcp))
+                    .put("activePlugins", new JSONArray(selectedPlugins)).put("skills", new JSONArray(enabledSkills))
+                    .put("team", team).put("plugins", new JSONArray(plugins))
                     .put("connections", connectionData).toString());
         } catch (Exception error) {
             activity.toast("Could not save integrations");
         }
     }
 
-    Extensions.Connection activeMcp() {
-        for (Extensions.Connection connection : connections) {
-            if (connection.kind.equals("MCP") && connection.name.equals(selectedMcp)) return connection;
+    private static void restoreSelection(Set<String> target, JSONArray values, String legacy) {
+        if (values == null) {
+            if (!legacy.isEmpty()) target.add(legacy);
+            return;
         }
-        return null;
+        for (int i = 0; i < values.length(); i++) {
+            String value = values.optString(i);
+            if (!value.isEmpty()) target.add(value);
+        }
     }
 
-    JSONObject activePlugin() {
-        for (JSONObject plugin : plugins) {
-            if (plugin.optString("id").equals(selectedPlugin)) return plugin;
+    List<Extensions.Connection> activeMcp() {
+        List<Extensions.Connection> active = new ArrayList<>();
+        for (Extensions.Connection connection : connections) {
+            if (connection.kind.equals("MCP") && selectedMcp.contains(connection.name)) active.add(connection);
         }
-        return null;
+        return active;
+    }
+
+    List<JSONObject> capabilities(String kind) {
+        List<JSONObject> values = new ArrayList<>();
+        if (starter != null) addCapabilities(values, starter, kind);
+        for (JSONObject plugin : plugins) addCapabilities(values, plugin, kind);
+        return values;
+    }
+
+    private static void addCapabilities(List<JSONObject> values, JSONObject plugin, String kind) {
+        JSONArray capabilities = plugin.optJSONArray(kind);
+        if (capabilities == null) return;
+        for (int i = 0; i < capabilities.length(); i++) values.add(capabilities.optJSONObject(i));
+    }
+
+    List<JSONObject> packages() {
+        List<JSONObject> available = new ArrayList<>();
+        if (starter != null) available.add(starter);
+        available.addAll(plugins);
+        return available;
+    }
+
+    private static String skillId(JSONObject plugin, JSONObject skill) {
+        return plugin.optString("id") + ":" + skill.optString("name");
+    }
+
+    String activeGuidance() {
+        StringBuilder guidance = new StringBuilder();
+        for (JSONObject plugin : packages()) {
+            String instructions = plugin.optString("instructions");
+            if (!instructions.isEmpty() && selectedPlugins.contains(plugin.optString("id"))) {
+                guidance.append("\nPlugin ").append(plugin.optString("name")).append(": ").append(instructions);
+            }
+            JSONArray skills = plugin.optJSONArray("skills");
+            if (skills == null) continue;
+            for (int i = 0; i < skills.length(); i++) {
+                JSONObject skill = skills.optJSONObject(i);
+                if (enabledSkills.contains(skillId(plugin, skill))) {
+                    guidance.append("\nSkill ").append(skill.optString("name")).append(": ")
+                            .append(Extensions.clip(skill.optString("markdown"), 6000));
+                }
+            }
+        }
+        return Extensions.clip(guidance.toString(), 16_000);
+    }
+
+    JSONArray activeRoles() {
+        JSONArray roles = new JSONArray();
+        for (JSONObject plugin : plugins) {
+            if (!selectedPlugins.contains(plugin.optString("id"))) continue;
+            JSONArray supplied = plugin.optJSONArray("roles");
+            if (supplied == null) continue;
+            for (int i = 0; i < supplied.length() && roles.length() < 3; i++) roles.put(supplied.optJSONObject(i));
+        }
+        return roles;
     }
 
     boolean teamEnabled() {
@@ -101,6 +172,8 @@ final class IntegrationsScreen {
             contents.addView(activity.caption("An agent session is running. Return to Agent to stop it."));
             return;
         }
+        contents.addView(activity.button("Browse connector catalog", this::browseConnectors));
+        contents.addView(activity.button("Skills library", this::skills));
         Switch parallel = new Switch(activity);
         parallel.setText("Run parallel agents");
         parallel.setTextColor(activity.fg);
@@ -117,11 +190,10 @@ final class IntegrationsScreen {
             int index = i;
             Extensions.Connection connection = connections.get(i);
             String label = connection.name + " · " + connection.kind;
-            if (connection == activeMcp()) label += " · active";
+            if (selectedMcp.contains(connection.name)) label += " · active";
             contents.addView(activity.button(label, () -> connectorActions(index)));
         }
-        contents.addView(activity.button("Add MCP or REST connector", () -> editConnector(-1, false)));
-        contents.addView(activity.button("Add GitHub repository connector", () -> editConnector(-1, true)));
+        contents.addView(activity.button("Add MCP or REST connector", () -> editConnector(-1, null)));
         if (!attachedResult.isEmpty()) {
             contents.addView(activity.button("Clear attached connector result", () -> {
                 clearAttachment();
@@ -130,14 +202,15 @@ final class IntegrationsScreen {
         }
         activity.gap(contents, 14);
         contents.addView(activity.title("Plugins", 18));
-        contents.addView(activity.caption("Import a JSON manifest for project instructions and agent roles."));
+        contents.addView(activity.caption("Packages can add providers, connectors, skills and agent roles."));
         for (int i = 0; i < plugins.size(); i++) {
             int index = i;
             JSONObject plugin = plugins.get(i);
-            String label = plugin.optString("name") + (plugin == activePlugin() ? " · active" : "");
+            String label = plugin.optString("name") + (selectedPlugins.contains(plugin.optString("id")) ? " · active" : "");
             contents.addView(activity.button(label, () -> pluginActions(index)));
         }
         contents.addView(activity.button("Add plugin manifest", () -> editPlugin(-1)));
+        contents.addView(activity.button("Import plugin or SKILL.md file", () -> activity.pickExtension()));
     }
 
     private Spinner selector(String[] choices, int selection) {
@@ -154,24 +227,33 @@ final class IntegrationsScreen {
         List<String> labels = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
         if (connection.kind.equals("MCP")) {
-            boolean active = connection == activeMcp();
+            boolean active = selectedMcp.contains(connection.name);
             labels.add(active ? "Disconnect from agent" : "Enable for agent");
             actions.add(() -> {
-                selectedMcp = active ? "" : connection.name;
+                if (active) selectedMcp.remove(connection.name);
+                else if (selectedMcp.size() < 4) selectedMcp.add(connection.name);
+                else {
+                    activity.toast("Enable up to four MCP servers at a time");
+                    return;
+                }
                 save();
                 show();
             });
             labels.add("Browse MCP tools");
             actions.add(() -> browseTools(connection));
+            labels.add("Browse MCP prompts");
+            actions.add(() -> browseMcpContext(connection, true));
+            labels.add("Browse MCP resources");
+            actions.add(() -> browseMcpContext(connection, false));
         } else {
             labels.add("Send REST request");
             actions.add(() -> restRequest(connection));
         }
         labels.add("Edit connector");
-        actions.add(() -> editConnector(index, false));
+        actions.add(() -> editConnector(index, null));
         labels.add("Remove connector");
         actions.add(() -> {
-            if (connection == activeMcp()) selectedMcp = "";
+            selectedMcp.remove(connection.name);
             connections.remove(index);
             save();
             show();
@@ -180,23 +262,26 @@ final class IntegrationsScreen {
                 .setItems(labels.toArray(new String[0]), (dialog, which) -> actions.get(which).run()).show();
     }
 
-    private void editConnector(int index, boolean github) {
+    private void editConnector(int index, JSONObject preset) {
         if (index < 0 && connections.size() >= 16) {
             activity.toast("Connector limit reached");
             return;
         }
         Extensions.Connection existing = index < 0 ? null : connections.get(index);
         LinearLayout inputs = activity.vertical();
+        JSONObject fields = preset == null ? new JSONObject() : preset;
         Spinner kind = selector(new String[]{"MCP", "REST"},
-                github || (existing != null && existing.kind.equals("REST")) ? 1 : 0);
-        EditText name = activity.field(existing == null ? github ? "GitHub repository" : "" : existing.name, "Name");
-        EditText url = activity.field(existing == null ? github ? "https://api.github.com/repos/" : ""
-                : existing.url.toString(), github ? "GitHub API repository URL" : "HTTPS endpoint");
-        EditText token = activity.field(existing == null ? "" : existing.token, "Optional bearer token");
+                (existing == null ? fields.optString("kind") : existing.kind).equals("REST") ? 1 : 0);
+        EditText name = activity.field(existing == null ? fields.optString("name") : existing.name, "Name");
+        EditText url = activity.field(existing == null ? fields.optString("url") : existing.url.toString(), "HTTPS endpoint");
+        EditText header = activity.field(existing == null ? fields.optString("authHeader", "Authorization")
+                : existing.authHeader, "Credential header");
+        EditText token = activity.field(existing == null ? "" : existing.token, "Optional API key or bearer token");
         token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         inputs.addView(kind);
         inputs.addView(name);
         inputs.addView(url);
+        inputs.addView(header);
         inputs.addView(token);
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(inputs);
@@ -205,14 +290,20 @@ final class IntegrationsScreen {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             try {
                 Extensions.Connection connection = new Extensions.Connection(name.getText().toString().trim(),
-                        (String) kind.getSelectedItem(), url.getText().toString(), token.getText().toString().trim());
+                        (String) kind.getSelectedItem(), url.getText().toString(), token.getText().toString().trim(),
+                        header.getText().toString().trim());
+                if (existing != null && !connection.token.isEmpty() && connection.token.equals(existing.token)
+                        && !connection.url.getRawAuthority().equalsIgnoreCase(existing.url.getRawAuthority())) {
+                    token.setText("");
+                    throw new java.io.IOException("Enter the credentials for the new endpoint");
+                }
                 for (Extensions.Connection other : connections) {
                     if (other != existing && other.name.equalsIgnoreCase(connection.name)) {
                         throw new java.io.IOException("Choose a different connector name");
                     }
                 }
-                if (existing != null && existing == activeMcp()) {
-                    selectedMcp = connection.kind.equals("MCP") ? connection.name : "";
+                if (existing != null && selectedMcp.remove(existing.name) && connection.kind.equals("MCP")) {
+                    selectedMcp.add(connection.name);
                 }
                 if (index < 0) connections.add(connection);
                 else connections.set(index, connection);
@@ -315,17 +406,20 @@ final class IntegrationsScreen {
 
     private void pluginActions(int index) {
         JSONObject plugin = plugins.get(index);
-        boolean active = plugin == activePlugin();
-        String[] options = {active ? "Disable plugin" : "Enable plugin", "Edit manifest", "Remove plugin"};
+        String id = plugin.optString("id");
+        boolean active = selectedPlugins.contains(id);
+        String[] options = {active ? "Disable agent guidance and roles" : "Enable agent guidance and roles",
+                "Edit manifest", "Remove plugin"};
         new AlertDialog.Builder(activity).setTitle(plugin.optString("name")).setItems(options,
                 (dialog, which) -> {
                     if (which == 1) {
                         editPlugin(index);
                         return;
                     }
-                    if (which == 0) selectedPlugin = active ? "" : plugin.optString("id");
-                    else {
-                        if (active) selectedPlugin = "";
+                    if (which == 0 && !active) selectedPlugins.add(id);
+                    else selectedPlugins.remove(id);
+                    if (which == 2) {
+                        enabledSkills.removeIf(skill -> skill.startsWith(id + ":"));
                         plugins.remove(index);
                     }
                     save();
@@ -355,14 +449,21 @@ final class IntegrationsScreen {
                 .setPositiveButton("Save", null).setNegativeButton("Cancel", null).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             try {
-                JSONObject plugin = Extensions.plugin(input.getText().toString());
+                JSONObject plugin = HarnessManifest.parse(input.getText().toString());
                 String id = plugin.getString("id");
                 for (JSONObject other : plugins) {
                     if (other != existing && other.optString("id").equals(id)) {
                         throw new java.io.IOException("A plugin with this ID already exists");
                     }
                 }
-                if (existing != null && existing == activePlugin()) selectedPlugin = id;
+                if (starter != null && starter.optString("id").equals(id)) {
+                    throw new java.io.IOException("This plugin ID is reserved");
+                }
+                if (existing != null && selectedPlugins.remove(existing.optString("id"))) selectedPlugins.add(id);
+                if (existing != null && !existing.optString("id").equals(id)) {
+                    String oldId = existing.optString("id") + ":";
+                    enabledSkills.removeIf(skill -> skill.startsWith(oldId));
+                }
                 if (index < 0) plugins.add(plugin);
                 else plugins.set(index, plugin);
                 save();
@@ -374,7 +475,224 @@ final class IntegrationsScreen {
         });
     }
 
-    private <T> void request(String label, Task<T> task, Consumer<T> success) {
+    private void browseConnectors() {
+        List<JSONObject> choices = capabilities("connectors");
+        String[] names = new String[choices.size() + 1];
+        names[0] = "Search the public MCP Registry";
+        for (int i = 0; i < choices.size(); i++) names[i + 1] = choices.get(i).optString("name");
+        new AlertDialog.Builder(activity).setTitle("Connector catalog").setItems(names, (dialog, which) -> {
+            if (which == 0) registrySearch();
+            else editConnector(-1, choices.get(which - 1));
+        }).show();
+    }
+
+    private void registrySearch() {
+        EditText query = activity.field("", "Server name or keyword");
+        query.setSingleLine(true);
+        new AlertDialog.Builder(activity).setTitle("Search MCP Registry").setView(query)
+                .setMessage("Only your search term goes to the public registry. Review a community server before adding it.")
+                .setPositiveButton("Search", (dialog, which) -> {
+                    String term = query.getText().toString().trim();
+                    if (term.length() > 100) {
+                        activity.toast("Use a shorter search term");
+                        return;
+                    }
+                    request("Searching registry", group -> McpRegistry.search(term, group), results -> {
+                        String[] names = new String[results.length()];
+                        for (int i = 0; i < names.length; i++) {
+                            JSONObject entry = results.optJSONObject(i);
+                            names[i] = entry.optString("name") + "\n" + entry.optString("registryName");
+                        }
+                        if (names.length == 0) {
+                            activity.toast("No compatible HTTPS MCP endpoints found");
+                            return;
+                        }
+                        new AlertDialog.Builder(activity).setTitle("Registry results")
+                                .setItems(names, (list, selected) -> previewConnector(results.optJSONObject(selected)))
+                                .setNegativeButton("Close", null).show();
+                    });
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void previewConnector(JSONObject entry) {
+        new AlertDialog.Builder(activity).setTitle(entry.optString("name"))
+                .setMessage(entry.optString("url") + "\n\n" + entry.optString("description"))
+                .setPositiveButton("Configure", (dialog, which) -> editConnector(-1, entry))
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void browseMcpContext(Extensions.Connection connection, boolean prompt) {
+        request(prompt ? "Loading MCP prompts" : "Loading MCP resources", group -> {
+            McpClient client = connection.mcp(group);
+            try {
+                return prompt ? client.prompts() : client.resources();
+            } finally {
+                client.close();
+            }
+        }, items -> {
+            List<String> ids = new ArrayList<>();
+            items.keys().forEachRemaining(ids::add);
+            Collections.sort(ids);
+            if (ids.isEmpty()) {
+                activity.toast(prompt ? "No MCP prompts available" : "No MCP resources available");
+                return;
+            }
+            String[] labels = ids.stream().map(id -> {
+                JSONObject item = items.optJSONObject(id);
+                return item.optString("title", item.optString("name", id));
+            }).toArray(String[]::new);
+            new AlertDialog.Builder(activity).setTitle(connection.name + (prompt ? " prompts" : " resources"))
+                    .setItems(labels, (dialog, which) ->
+                            requestMcpContext(connection, ids.get(which), items.optJSONObject(ids.get(which)), prompt))
+                    .setNegativeButton("Close", null).show();
+        });
+    }
+
+    private void requestMcpContext(Extensions.Connection connection, String id, JSONObject entry, boolean prompt) {
+        LinearLayout form = activity.vertical();
+        form.addView(activity.caption(connection.url.toString()));
+        form.addView(activity.caption(Extensions.clip(entry.optString("description"), 1200)));
+        if (!prompt) form.addView(activity.mono(id, 13));
+        EditText input = activity.field("{}", "Prompt arguments as JSON");
+        if (prompt) {
+            JSONArray arguments = entry.optJSONArray("arguments");
+            if (arguments != null) {
+                JSONObject sample = new JSONObject();
+                for (int i = 0; i < arguments.length(); i++) {
+                    JSONObject item = arguments.optJSONObject(i);
+                    if (item != null && item.optBoolean("required")) {
+                        try {
+                            sample.put(item.getString("name"), "");
+                        } catch (Exception ignored) {}
+                    }
+                }
+                input.setText(sample.toString());
+            }
+            form.addView(input);
+        }
+        new AlertDialog.Builder(activity).setTitle(prompt ? id : "Read resource").setView(form)
+                .setPositiveButton(prompt ? "Get prompt" : "Read", (dialog, which) -> {
+                    try {
+                        JSONObject args = prompt ? arguments(input.getText().toString()) : new JSONObject();
+                        for (java.util.Iterator<String> keys = args.keys(); keys.hasNext();) {
+                            if (!(args.get(keys.next()) instanceof String)) {
+                                throw new java.io.IOException("MCP prompt arguments must be text values");
+                            }
+                        }
+                        request("Reading MCP content", group -> {
+                            McpClient client = connection.mcp(group);
+                            try {
+                                return (prompt ? client.getPrompt(id, args) : client.readResource(id)).toString();
+                            } finally {
+                                client.close();
+                            }
+                        }, this::showResult);
+                    } catch (Exception error) {
+                        activity.toast(error.getMessage());
+                    }
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void skills() {
+        List<String> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        for (JSONObject plugin : packages()) {
+            JSONArray skills = plugin.optJSONArray("skills");
+            if (skills == null) continue;
+            for (int i = 0; i < skills.length(); i++) {
+                JSONObject skill = skills.optJSONObject(i);
+                String id = skillId(plugin, skill);
+                labels.add(skill.optString("name") + (enabledSkills.contains(id) ? " · enabled" : ""));
+                actions.add(() -> inspectSkill(id, skill));
+            }
+        }
+        new AlertDialog.Builder(activity).setTitle("Skills library").setItems(labels.toArray(new String[0]),
+                (dialog, which) -> actions.get(which).run()).setPositiveButton("Paste SKILL.md",
+                (dialog, which) -> pasteSkill("")).setNeutralButton("Import file",
+                (dialog, which) -> activity.pickExtension()).setNegativeButton("Close", null).show();
+    }
+
+    private void inspectSkill(String id, JSONObject skill) {
+        boolean enabled = enabledSkills.contains(id);
+        ScrollView scroll = new ScrollView(activity);
+        TextView text = activity.text(skill.optString("markdown"), 15);
+        text.setTextIsSelectable(true);
+        scroll.addView(text);
+        new AlertDialog.Builder(activity).setTitle(skill.optString("name")).setView(scroll)
+                .setPositiveButton(enabled ? "Disable" : "Enable for chat", (dialog, which) -> {
+                    if (enabled) enabledSkills.remove(id);
+                    else if (enabledSkills.size() < 8) enabledSkills.add(id);
+                    else {
+                        activity.toast("Enable up to eight skills at a time");
+                        return;
+                    }
+                    save();
+                    skills();
+                }).setNegativeButton("Close", null).show();
+    }
+
+    private void pasteSkill(String contents) {
+        LinearLayout form = activity.vertical();
+        EditText name = activity.field("", "Name if missing from the file");
+        EditText markdown = activity.field(contents, "SKILL.md instructions");
+        markdown.setMinLines(7);
+        markdown.setMaxLines(15);
+        form.addView(name);
+        form.addView(markdown);
+        new AlertDialog.Builder(activity).setTitle("Add Markdown skill").setView(form)
+                .setPositiveButton("Review", (dialog, which) -> {
+                    try {
+                        reviewImport(HarnessManifest.skillPackage(markdown.getText().toString(), name.getText().toString()));
+                    } catch (Exception error) {
+                        activity.toast(error.getMessage());
+                    }
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    void importText(String source) {
+        try {
+            if (source.trim().startsWith("{")) reviewImport(HarnessManifest.parse(source));
+            else pasteSkill(source);
+        } catch (Exception error) {
+            activity.toast(error.getMessage());
+        }
+    }
+
+    private void reviewImport(JSONObject plugin) throws Exception {
+        StringBuilder details = new StringBuilder("This package supplies the following capabilities. Configure credentials separately.");
+        for (String kind : new String[]{"providers", "connectors", "skills", "roles"}) {
+            JSONArray entries = plugin.optJSONArray(kind);
+            if (entries == null) continue;
+            for (int i = 0; i < entries.length(); i++) {
+                JSONObject entry = entries.getJSONObject(i);
+                details.append("\n\n").append(kind).append(" · ").append(entry.optString("name"));
+                if (entry.has("url")) details.append("\n").append(entry.getString("url"));
+            }
+        }
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(activity.text(details.toString(), 14));
+        new AlertDialog.Builder(activity).setTitle("Install " + plugin.getString("name")).setView(scroll)
+                .setPositiveButton("Install", (dialog, which) -> {
+                    try {
+                        addPackage(plugin);
+                        show();
+                    } catch (Exception error) {
+                        activity.toast(error.getMessage());
+                    }
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void addPackage(JSONObject plugin) throws Exception {
+        String id = plugin.getString("id");
+        if (plugins.size() >= 24) throw new java.io.IOException("Plugin limit reached");
+        for (JSONObject existing : packages()) {
+            if (id.equals(existing.optString("id"))) throw new java.io.IOException("A package with this ID already exists");
+        }
+        plugins.add(plugin);
+        save();
+    }
+
+    <T> void request(String label, Task<T> task, Consumer<T> success) {
         ApiTransport.RequestGroup group = new ApiTransport.RequestGroup();
         AlertDialog progress = new AlertDialog.Builder(activity).setTitle(label).setMessage("Waiting for endpoint…")
                 .setNegativeButton("Stop", (dialog, which) -> cancel(group)).setCancelable(false).show();

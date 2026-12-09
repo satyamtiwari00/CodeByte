@@ -1,0 +1,241 @@
+package com.pocketagent.app;
+
+import android.app.AlertDialog;
+import android.text.InputType;
+import android.view.View;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.Switch;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+final class ProviderSettings {
+    private final MainActivity app;
+    private final List<JSONObject> profiles = new ArrayList<>();
+    private String selected = "";
+
+    ProviderSettings(MainActivity app) {
+        this.app = app;
+        try {
+            String stored = app.loadSecret("providers");
+            if (!stored.isEmpty()) {
+                JSONObject data = new JSONObject(stored);
+                selected = data.optString("selected");
+                JSONArray values = data.getJSONArray("profiles");
+                for (int i = 0; i < values.length(); i++) profiles.add(values.getJSONObject(i));
+                return;
+            }
+            android.content.SharedPreferences old = app.getPreferences(0);
+            String url = old.getString("base", "");
+            if (url.isEmpty()) return;
+            String model = old.getString("model", "");
+            int oldFormat = Math.max(0, Math.min(2, old.getInt("modelFormat", 0)));
+            JSONObject migrated = new JSONObject().put("id", UUID.randomUUID().toString())
+                    .put("name", "Previous model settings").put("url", url)
+                    .put("adapter", ModelGateway.ADAPTERS[oldFormat]).put("model", model)
+                    .put("key", app.loadSecret("")).put("stream", old.getBoolean("stream", true));
+            profiles.add(migrated);
+            selected = migrated.getString("id");
+            save();
+        } catch (Exception error) {
+            app.toast("Could not load saved providers");
+        }
+    }
+
+    private void save() throws Exception {
+        app.saveSecret("providers", new JSONObject().put("selected", selected)
+                .put("profiles", new JSONArray(profiles)).toString());
+    }
+
+    ModelGateway.Profile active() {
+        for (JSONObject item : profiles) {
+            if (item.optString("id").equals(selected)) {
+                try {
+                    return profile(item);
+                } catch (Exception ignored) {
+                    break;
+                }
+            }
+        }
+        return new ModelGateway.Profile(0, "", "", "", false);
+    }
+
+    private static ModelGateway.Profile profile(JSONObject item) throws Exception {
+        int format = ModelGateway.adapterIndex(item.getString("adapter"));
+        CustomAdapter custom = format == 3 ? new CustomAdapter(item.getJSONObject("custom")) : null;
+        return new ModelGateway.Profile(format, item.getString("url"), item.getString("model"),
+                item.optString("key"), item.optBoolean("stream", true), custom);
+    }
+
+    void show() {
+        app.page = "Settings";
+        app.shell();
+        ScrollView scroll = new ScrollView(app);
+        LinearLayout contents = app.vertical();
+        scroll.addView(contents);
+        app.body.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        contents.addView(app.title("Model providers", 24));
+        if (app.busy) {
+            contents.addView(app.caption("Return to Agent to stop the running session before switching models."));
+            return;
+        }
+        for (JSONObject item : profiles) {
+            String label = item.optString("name") + (item.optString("id").equals(selected) ? " · active" : "");
+            contents.addView(app.button(label, () -> profileActions(item)));
+        }
+        contents.addView(app.button("Browse provider presets", this::presets));
+        contents.addView(app.button("Add custom provider", () -> edit(null, null)));
+        contents.addView(app.caption("Keys are encrypted with Android Keystore. Select a model allowed by your API account."));
+    }
+
+    private void presets() {
+        List<JSONObject> providers = app.integrations.capabilities("providers");
+        String[] names = providers.stream().map(item -> item.optString("name")).toArray(String[]::new);
+        if (names.length == 0) {
+            app.toast("No provider presets");
+            return;
+        }
+        new AlertDialog.Builder(app).setTitle("Provider presets")
+                .setItems(names, (dialog, which) -> edit(null, providers.get(which))).show();
+    }
+
+    private void profileActions(JSONObject item) {
+        new AlertDialog.Builder(app).setTitle(item.optString("name"))
+                .setItems(new String[]{"Use this provider", "Edit profile", "Test connection", "Remove profile"},
+                        (dialog, which) -> {
+                            if (which == 1) {
+                                edit(item, item);
+                                return;
+                            }
+                            if (which == 2) {
+                                test(item);
+                                return;
+                            }
+                            try {
+                                if (which == 0) selected = item.getString("id");
+                                else {
+                                    profiles.remove(item);
+                                    if (selected.equals(item.optString("id"))) {
+                                        selected = profiles.isEmpty() ? "" : profiles.get(0).optString("id");
+                                    }
+                                }
+                                save();
+                                show();
+                            } catch (Exception error) {
+                                app.toast("Could not update saved providers");
+                            }
+                        }).show();
+    }
+
+    void edit(JSONObject existing, JSONObject preset) {
+        if (existing == null && profiles.size() >= 24) {
+            app.toast("Provider profile limit reached");
+            return;
+        }
+        JSONObject fields = preset == null ? new JSONObject() : preset;
+        LinearLayout form = app.vertical();
+        Spinner format = new Spinner(app);
+        ArrayAdapter<String> adapters = new ArrayAdapter<>(app, android.R.layout.simple_spinner_item, ModelGateway.FORMATS);
+        adapters.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        format.setAdapter(adapters);
+        try {
+            format.setSelection(ModelGateway.adapterIndex(fields.optString("adapter", "openai-chat")));
+        } catch (Exception ignored) {}
+        EditText name = app.field(fields.optString("name"), "Profile name");
+        EditText url = app.field(fields.optString("url"), "HTTPS API base URL");
+        EditText model = app.field(fields.optString("model"), "Model ID");
+        EditText token = app.field(existing == null ? "" : existing.optString("key"), "API key, if required");
+        token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        Switch stream = new Switch(app);
+        stream.setText("Stream responses");
+        stream.setTextColor(app.fg);
+        stream.setChecked(fields.optBoolean("stream", true));
+        String sample = "{\"body\":{\"model\":\"${model}\",\"messages\":\"${messages}\"},"
+                + "\"response\":\"/choices/0/message/content\"}";
+        JSONObject custom = fields.optJSONObject("custom");
+        EditText template = app.field(custom == null ? sample : custom.toString(), "Custom adapter JSON");
+        template.setMinLines(4);
+        form.addView(name);
+        form.addView(format);
+        form.addView(url);
+        form.addView(model);
+        form.addView(token);
+        form.addView(stream);
+        form.addView(template);
+        format.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int index, long id) {
+                url.setHint(index == 3 ? "Full HTTPS POST endpoint" : "HTTPS API base URL");
+                template.setVisibility(index == 3 ? View.VISIBLE : View.GONE);
+                stream.setVisibility(index < 2 ? View.VISIBLE : View.GONE);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+        ScrollView scroll = new ScrollView(app);
+        scroll.addView(form);
+        AlertDialog dialog = new AlertDialog.Builder(app).setTitle("Provider profile").setView(scroll)
+                .setPositiveButton("Save and use", null).setNegativeButton("Cancel", null).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            try {
+                int mode = format.getSelectedItemPosition();
+                String endpoint = url.getText().toString().trim();
+                String modelId = model.getText().toString().trim();
+                String credential = token.getText().toString().trim();
+                if (modelId.isEmpty()) throw new java.io.IOException("Enter an available model ID");
+                if (credential.length() > 4096 || credential.contains("\r") || credential.contains("\n")) {
+                    throw new java.io.IOException("Invalid API key");
+                }
+                if (existing != null && !credential.isEmpty() && credential.equals(existing.optString("key"))
+                        && !ApiTransport.https(endpoint).getRawAuthority()
+                        .equalsIgnoreCase(ApiTransport.https(existing.getString("url")).getRawAuthority())) {
+                    token.setText("");
+                    throw new java.io.IOException("Enter the credentials for the new endpoint");
+                }
+                JSONObject raw = new JSONObject().put("name", name.getText().toString().trim())
+                        .put("adapter", ModelGateway.ADAPTERS[mode]).put("url", endpoint)
+                        .put("model", modelId).put("stream", stream.isChecked());
+                if (mode == 3) {
+                    String config = template.getText().toString();
+                    if (config.length() > 14_000) throw new java.io.IOException("Adapter exceeds the size limit");
+                    raw.put("custom", new JSONObject(config));
+                }
+                JSONObject item = HarnessManifest.provider(raw).put("key", credential).put("id",
+                        existing == null ? UUID.randomUUID().toString() : existing.getString("id"));
+                String prior = selected;
+                int slot = existing == null ? profiles.size() : profiles.indexOf(existing);
+                if (existing == null) profiles.add(item);
+                else profiles.set(slot, item);
+                try {
+                    selected = item.getString("id");
+                    save();
+                } catch (Exception error) {
+                    selected = prior;
+                    if (existing == null) profiles.remove(slot);
+                    else profiles.set(slot, existing);
+                    throw error;
+                }
+                dialog.dismiss();
+                show();
+            } catch (Exception error) {
+                app.toast(error.getMessage());
+            }
+        });
+    }
+
+    private void test(JSONObject item) {
+        new AlertDialog.Builder(app).setTitle("Test " + item.optString("name"))
+                .setMessage("Send a short test message to " + item.optString("url") + "? Provider limits and charges may apply.")
+                .setPositiveButton("Send test", (dialog, which) ->
+                        app.integrations.request("Testing provider", group -> ModelGateway.complete(profile(item),
+                                new JSONArray().put(app.msg("user", "Reply with OK.")), group, ignored -> {}),
+                                reply -> new AlertDialog.Builder(app).setTitle("Provider responded")
+                                        .setMessage(Extensions.clip(reply, 800)).setPositiveButton("Done", null).show()))
+                .setNegativeButton("Cancel", null).show();
+    }
+}

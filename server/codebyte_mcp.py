@@ -70,6 +70,38 @@ TOOLS = [
 ]
 
 
+WORKSPACE_INDEX = "codebyte://workspace/file-list"
+REVIEW_PROMPT = {
+    "name": "review_project",
+    "description": "Review a workspace change and suggest verification steps.",
+    "arguments": [{"name": "focus", "description": "Area or change to focus on", "required": False}],
+}
+
+
+def prompts(method, params):
+    if method == "prompts/list":
+        return {"prompts": [REVIEW_PROMPT]}
+    arguments = params.get("arguments", {})
+    if params.get("name") != "review_project" or not isinstance(arguments, dict):
+        raise ValueError("Unknown prompt or arguments")
+    focus = arguments.get("focus", "the current change")
+    if not isinstance(focus, str) or len(focus) > 512:
+        raise ValueError("Invalid focus argument")
+    text = f"Review {focus}. Cite file paths for concrete findings and list practical verification steps."
+    return {"description": REVIEW_PROMPT["description"],
+            "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
+
+
+def resources(root, method, params):
+    if method == "resources/list":
+        return {"resources": [{"uri": WORKSPACE_INDEX, "name": "Workspace file list",
+                               "mimeType": "text/plain"}]}
+    if params.get("uri") != WORKSPACE_INDEX:
+        raise ValueError("Unknown resource URI")
+    return {"contents": [{"uri": WORKSPACE_INDEX, "mimeType": "text/plain",
+                          "text": "\n".join(list_files(root))}]}
+
+
 def content(text, failed=False):
     return {"content": [{"type": "text", "text": text}], "isError": failed}
 
@@ -114,14 +146,19 @@ def dispatch(root, request):
     if method == "initialize":
         requested = params.get("protocolVersion")
         version = requested if isinstance(requested, str) and requested in VERSIONS else VERSION
-        result = {"protocolVersion": version, "capabilities": {"tools": {}},
-                  "serverInfo": {"name": "CodeByte Workspace", "version": "0.4.0"}}
+        result = {"protocolVersion": version, "capabilities": {"tools": {}, "prompts": {}, "resources": {}},
+                  "serverInfo": {"name": "CodeByte Workspace", "version": "0.5.0"}}
     elif method == "ping":
         result = {}
     elif method == "tools/list":
         result = {"tools": TOOLS}
     elif method == "tools/call":
         result = call_tool(root, params.get("name"), params.get("arguments", {}))
+    elif method in {"prompts/list", "prompts/get", "resources/list", "resources/read"}:
+        try:
+            result = prompts(method, params) if method.startswith("prompts/") else resources(root, method, params)
+        except ValueError as problem:
+            return error(request_id, -32602, str(problem))
     else:
         return error(request_id, -32601, "Method not found")
     return {"jsonrpc": "2.0", "id": request_id, "result": result}

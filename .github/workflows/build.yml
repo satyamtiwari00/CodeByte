@@ -90,11 +90,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.sha }}
         run: |
-          TAG="v0.4.0-preview-${HEAD_SHA:0:7}"
-          mv dist/app-debug.apk dist/CodeByte-v0.4.0-preview.apk
-          (cd dist && sha256sum CodeByte-v0.4.0-preview.apk > SHA256SUMS.txt)
+          TAG="v0.5.0-preview-${HEAD_SHA:0:7}"
+          mv dist/app-debug.apk dist/CodeByte-v0.5.0-preview.apk
+          (cd dist && sha256sum CodeByte-v0.5.0-preview.apk > SHA256SUMS.txt)
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" dist/CodeByte-v0.4.0-preview.apk dist/SHA256SUMS.txt \
-              --target "$HEAD_SHA" --title "CodeByte v0.4.0 Android Preview" --prerelease \
-              --notes "Adds MCP Streamable HTTP, a companion workspace server, HTTPS REST connectors, JSON plugins, parallel agents, and model adapters for OpenAI-compatible, Anthropic and Gemini APIs. Passed CI unit tests, APK signature and size checks, and Android API 35 emulator UI checks. Debug-signed preview. Physical Android devices and live provider credentials were outside these checks."
+            gh release create "$TAG" dist/CodeByte-v0.5.0-preview.apk dist/SHA256SUMS.txt \
+              --target "$HEAD_SHA" --title "CodeByte v0.5.0 Android Preview" --prerelease \
+              --notes "Adds version 2 plugin manifests, named provider profiles, OpenRouter/NVIDIA/OpenAI/Anthropic/DeepSeek/Gemini presets, a custom JSON API adapter, SKILL.md import, MCP Registry search, MCP tools/prompts/resources, and up to four active MCP servers. Passed unit tests, APK checks, and Android API 35 emulator UI checks. Debug-signed preview. Physical devices and live provider credentials remain unverified."
           fi

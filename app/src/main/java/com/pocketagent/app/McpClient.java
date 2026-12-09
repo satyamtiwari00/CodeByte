@@ -11,41 +11,74 @@ final class McpClient {
     private static final String VERSION = "2025-06-18";
     private final URI endpoint;
     private final String token;
+    private final String authHeader;
     private final ApiTransport.RequestGroup group;
     private int sequence;
     private String session;
     private String version;
+    private JSONObject capabilities;
 
     McpClient(String endpoint, String token, ApiTransport.RequestGroup group) throws IOException {
+        this(endpoint, "Authorization", token, group);
+    }
+
+    McpClient(String endpoint, String authHeader, String token, ApiTransport.RequestGroup group) throws IOException {
         this.endpoint = ApiTransport.https(endpoint);
+        this.authHeader = CustomAdapter.checkedHeader(authHeader);
         this.token = token;
         this.group = group;
     }
 
     JSONObject tools() throws Exception {
+        return listing("tools", "name");
+    }
+
+    JSONObject prompts() throws Exception {
+        return listing("prompts", "name");
+    }
+
+    JSONObject resources() throws Exception {
+        return listing("resources", "uri");
+    }
+
+    private JSONObject listing(String kind, String key) throws Exception {
         if (version == null) initialise();
-        JSONObject tools = new JSONObject();
+        JSONObject items = new JSONObject();
+        if (capabilities.optJSONObject(kind) == null) return items;
         String cursor = "";
         for (int page = 0; page < 8; page++) {
-            JSONObject result = rpc("tools/list", cursor.isEmpty() ? new JSONObject()
+            JSONObject result = rpc(kind + "/list", cursor.isEmpty() ? new JSONObject()
                     : new JSONObject().put("cursor", cursor));
-            JSONArray entries = result.getJSONArray("tools");
+            JSONArray entries = result.getJSONArray(kind);
             for (int i = 0; i < entries.length(); i++) {
-                JSONObject tool = entries.getJSONObject(i);
-                String name = tool.getString("name");
-                if (!name.isEmpty() && name.length() <= 128 && tool.optJSONObject("inputSchema") != null) {
-                    tools.put(name, tool);
-                    if (tools.length() == 48) return tools;
+                JSONObject item = entries.getJSONObject(i);
+                String id = item.getString(key);
+                int maximum = kind.equals("resources") ? 1024 : 128;
+                if (!id.isEmpty() && id.length() <= maximum
+                        && (!kind.equals("tools") || item.optJSONObject("inputSchema") != null)) {
+                    items.put(id, item);
+                    if (items.length() == 48) return items;
                 }
             }
             String next = result.optString("nextCursor", "");
             if (next.isEmpty() || next.equals(cursor)) break;
             cursor = next;
         }
-        return tools;
+        return items;
+    }
+
+    JSONObject getPrompt(String name, JSONObject arguments) throws Exception {
+        if (version == null) initialise();
+        return rpc("prompts/get", new JSONObject().put("name", name).put("arguments", arguments));
+    }
+
+    JSONObject readResource(String uri) throws Exception {
+        if (version == null) initialise();
+        return rpc("resources/read", new JSONObject().put("uri", uri));
     }
 
     JSONObject call(String name, JSONObject arguments) throws Exception {
+        if (version == null) initialise();
         return rpc("tools/call", new JSONObject().put("name", name).put("arguments", arguments));
     }
 
@@ -61,15 +94,13 @@ final class McpClient {
     private void initialise() throws Exception {
         JSONObject result = rpc("initialize", new JSONObject().put("protocolVersion", VERSION)
                 .put("capabilities", new JSONObject()).put("clientInfo",
-                        new JSONObject().put("name", "CodeByte").put("version", "0.4")));
+                        new JSONObject().put("name", "CodeByte").put("version", "0.5")));
         String negotiatedVersion = result.getString("protocolVersion");
         if (!VERSION.equals(negotiatedVersion) && !"2025-03-26".equals(negotiatedVersion)
                 && !"2025-11-25".equals(negotiatedVersion)) {
             throw new IOException("Unsupported MCP protocol version: " + negotiatedVersion);
         }
-        if (result.getJSONObject("capabilities").optJSONObject("tools") == null) {
-            throw new IOException("MCP server does not offer tools");
-        }
+        capabilities = result.getJSONObject("capabilities");
         version = negotiatedVersion;
         send(new JSONObject().put("jsonrpc", "2.0").put("method", "notifications/initialized"), 0);
     }
@@ -90,7 +121,7 @@ final class McpClient {
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("Content-Type", "application/json");
         headers.put("Accept", "application/json, text/event-stream");
-        if (!token.isEmpty()) headers.put("Authorization", "Bearer " + token);
+        Extensions.addCredential(headers, authHeader, token);
         if (session != null) headers.put("Mcp-Session-Id", session);
         if (version != null) headers.put("MCP-Protocol-Version", version);
         return headers;
