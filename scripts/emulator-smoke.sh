@@ -70,6 +70,7 @@ check_brand() {
 dump_ui 'content-desc="CodeByte"'
 adb shell pidof com.pocketagent.app
 grep -Fq 'Projects' ui.xml
+grep -Fq 'Choose model' ui.xml
 dump_ui 'content-desc="Open navigation"'
 tap_label 'Open navigation'
 dump_ui 'text="Chat"'
@@ -121,3 +122,4 @@ dump_ui 'text="Kimi (Moonshot)"'
 tap_label 'Kimi (Moonshot)'
 dump_ui 'text="Provider profile"'
 grep -Fq 'Save and use' ui.xml
+grep -Fq 'Browse available models' ui.xml

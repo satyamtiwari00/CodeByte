@@ -191,6 +191,9 @@ public class MainActivity extends Activity {
     status.setSingleLine(true);
     status.setEllipsize(android.text.TextUtils.TruncateAt.END);
     body.addView(status);
+    Button chooseModel = button("Choose model", providers::chooseSavedProfile);
+    chooseModel.setContentDescription("Choose model");
+    body.addView(chooseModel);
 
     chatScroll = new ScrollView(this);
     chatScroll.setFillViewport(true);

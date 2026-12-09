@@ -14,6 +14,13 @@ import org.json.JSONObject;
 import org.junit.Test;
 
 public final class IntegrationTest {
+    @Test public void modelCatalogFiltersDuplicatesAndInvalidEntries() throws Exception {
+        java.util.List<String> ids = ModelCatalog.parse("{\"data\":[{\"id\":\"z/model\"},{\"id\":\"a/model\"},{\"id\":\"a/model\"},{\"id\":\"\"},{}]}");
+        org.junit.Assert.assertEquals(java.util.Arrays.asList("a/model", "z/model"), ids);
+        try { ModelCatalog.parse("{\"error\":\"unauthorized\"}"); org.junit.Assert.fail("missing data"); }
+        catch (java.io.IOException expected) { }
+    }
+
     @Test public void modelFormatsUseSeparateAuthenticationAndPayloads() throws Exception {
         JSONArray turns = new JSONArray()
                 .put(new JSONObject().put("role", "system").put("content", "system text"))
