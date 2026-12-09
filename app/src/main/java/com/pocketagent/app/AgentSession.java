@@ -13,6 +13,7 @@ final class AgentSession {
     private final String mode;
     private final String question;
     private final String attachedResult;
+    private final String attachmentName, attachmentText, attachmentImage, attachmentMime;
     private final JSONArray history;
     private final int workers;
     private final AgentWorkflow workflow;
@@ -39,6 +40,10 @@ final class AgentSession {
         this.roles = app.integrations.activeRoles();
         this.connections = app.integrations.activeMcp();
         this.attachedResult = app.integrations.contextAttachment();
+        this.attachmentName = app.attachedName;
+        this.attachmentText = app.attachedText;
+        this.attachmentImage = app.attachedImage;
+        this.attachmentMime = app.attachedMime;
     }
 
     void launch() {
@@ -141,9 +146,13 @@ final class AgentSession {
         if (!teamNotes.isEmpty()) sessionContext.put("parallel_agent_notes", new JSONArray(teamNotes));
         if (!guidance.isEmpty()) sessionContext.put("plugin_and_skill_guidance", guidance);
         if (!attachedResult.isEmpty()) sessionContext.put("user_attached_connector_result", attachedResult);
+        if (!attachmentText.isEmpty()) sessionContext.put("attached_file",
+                new JSONObject().put("name", attachmentName).put("content", attachmentText));
         messages.put(app.msg("user", sessionContext.toString()));
         for (int i = 0; i < history.length(); i++) messages.put(history.getJSONObject(i));
-        messages.put(app.msg("user", question));
+        JSONObject user = app.msg("user", question);
+        if (!attachmentImage.isEmpty()) user.put("codebyte_image", attachmentImage).put("codebyte_mime", attachmentMime);
+        messages.put(user);
         for (int round = 0; round <= workflow.toolRounds; round++) {
             group.check();
             update(round == 0 ? "Waiting for model" : "Waiting for follow-up");

@@ -7,7 +7,8 @@ public class MainActivity extends Activity {
  AstryxTokens palette;
  String appearance = "System";
  String draft = "";
- String page="Agent",mode="Agent"; LinearLayout quick; ScrollView chatScroll; TextView status; AgentSession activeSession; IntegrationsScreen integrations; ProviderSettings providers; android.app.AlertDialog pendingToolApproval; final int EXPORT_PROJECT=14, IMPORT_EXTENSION=15; String projectId="default"; File projectRoot; final int MAX_PROJECTS=20; boolean highlighting=false;
+ String page="Agent",mode="Agent"; LinearLayout quick; ScrollView chatScroll; TextView status; AgentSession activeSession; IntegrationsScreen integrations; ProviderSettings providers; android.app.AlertDialog pendingToolApproval; final int EXPORT_PROJECT=14, IMPORT_EXTENSION=15, ATTACH_CHAT=16;
+ String attachedName="", attachedText="", attachedImage="", attachedMime=""; String projectId="default"; File projectRoot; final int MAX_PROJECTS=20; boolean highlighting=false;
  @Override public void onCreate(Bundle state) {
     appearance = getPreferences(0).getString("appearance", "System");
     if (!Arrays.asList("System", "Light", "Dark").contains(appearance)) appearance = "System";
@@ -198,6 +199,12 @@ public class MainActivity extends Activity {
                 ((Button) actions.getChildAt(0)).setText(mode + " ▾");
             }).show());
     actions.addView(modeButton);
+    actions.addView(button("＋", () -> {
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.setType("*/*");
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(picker, ATTACH_CHAT);
+    }));
     actions.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
     send = primary(busy ? "Stop" : "Send", () -> {
         if (busy) stopSession();
@@ -206,6 +213,9 @@ public class MainActivity extends Activity {
     actions.addView(send);
     composer.addView(actions);
     body.addView(composer);
+    if (!attachedName.isEmpty()) body.addView(button("Attached · " + attachedName + "  ×", () -> {
+        attachedName = ""; attachedText = ""; attachedImage = ""; attachedMime = ""; home();
+    }));
     if (!integrations.contextAttachment().isEmpty()) body.addView(caption("Connector result attached"));
     refreshChat();
  }
@@ -258,7 +268,32 @@ public class MainActivity extends Activity {
  static class CodeSpan extends android.text.style.ForegroundColorSpan{CodeSpan(int color){super(color);}}
  void searchWorkspace(){page="Files";shell();body.addView(title("Search workspace",24));EditText q=field("","Filename or code text");body.addView(q);gap(body,8);LinearLayout results=vertical();ScrollView scroll=new ScrollView(this);scroll.addView(results);Button go=primary("Search",()->{String term=q.getText().toString().trim().toLowerCase(Locale.ROOT);results.removeAllViews();if(term.isEmpty())return;ArrayList<File> list=new ArrayList<>();collect(workspace,list);int count=0;for(File f:list){if(count>=40)break;try{String path=rel(f);String content=read(f);if(path.toLowerCase(Locale.ROOT).contains(term)||content.toLowerCase(Locale.ROOT).contains(term)){results.addView(button(path,()->edit(f)));gap(results,5);count++;}}catch(Exception ignored){}}if(count==0)results.addView(caption("No matching files"));});body.addView(go);gap(body,8);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));}
  void edit(File f){page="Files";shell();body.addView(button("‹  Back to files",()->files()));body.addView(mono(rel(f),16));EditorProfile editor=integrations.editor();EditText e=field("","Code");e.setTypeface(android.graphics.Typeface.MONOSPACE);e.setTextSize(editor.fontSize);e.setBackground(shape(palette.code,line,8));e.setGravity(Gravity.TOP);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);e.setHorizontallyScrolling(!editor.wrap);e.setTypeface(android.graphics.Typeface.MONOSPACE);try{if(f.exists())e.setText(read(f));}catch(Exception x){toast(x.getMessage());}if(editor.syntax)addSyntax(e);body.addView(e,new LinearLayout.LayoutParams(-1,0,1));body.addView(primary("Save file",()->{try{write(f,e.getText().toString());toast("Saved");}catch(Exception x){toast(x.getMessage());}}));body.addView(button("Export file",()->{if(!f.exists()){toast("Save first");return;}exporting=f;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/octet-stream");i.putExtra(Intent.EXTRA_TITLE,f.getName());startActivityForResult(i,EXPORT);}));if(f.getName().endsWith(".html"))body.addView(button("Preview HTML (scripts off)",()->{shell();WebView web=new WebView(this);web.getSettings().setJavaScriptEnabled(false);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setBlockNetworkLoads(true);body.addView(web,new LinearLayout.LayoutParams(-1,0,1));web.loadDataWithBaseURL(null,e.getText().toString(),"text/html","UTF-8",null);}));}
- @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(result!=RESULT_OK||data==null)return;try{if(req==IMPORT_EXTENSION){try(InputStream input=getContentResolver().openInputStream(data.getData())){if(input==null)throw new IOException("Unable to open this file");integrations.importText(ApiTransport.utf8(input,48000));}return;}if(req==EXPORT_PROJECT){ArrayList<File> list=new ArrayList<>();collect(workspace,list);try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(getContentResolver().openOutputStream(data.getData()))){for(File f:list){zip.putNextEntry(new java.util.zip.ZipEntry(rel(f)));Files.copy(f.toPath(),zip);zip.closeEntry();}}toast("Workspace exported");}else if(req==PICK){String name="imported.txt";try(android.database.Cursor c=getContentResolver().query(data.getData(),null,null,null,null)){if(c!=null&&c.moveToFirst()){int idx=c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(idx>=0)name=c.getString(idx);}}File f=safe(name);if(f.exists())throw new IOException("File already exists");try(InputStream in=getContentResolver().openInputStream(data.getData())){byte[] bytes=limited(in,250000);write(f,new String(bytes,StandardCharsets.UTF_8));}files();}else if(req==EXPORT&&exporting!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){Files.copy(exporting.toPath(),out);}toast("Exported");}}catch(Exception e){toast(e.getMessage());}}
+ @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(result!=RESULT_OK||data==null)return;try{if(req==ATTACH_CHAT){
+        android.net.Uri uri=data.getData();
+        String name="attachment";
+        try(android.database.Cursor cursor=getContentResolver().query(uri,null,null,null,null)){
+            if(cursor!=null&&cursor.moveToFirst()){
+                int column=cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                if(column>=0)name=cursor.getString(column);
+            }
+        }
+        String type=getContentResolver().getType(uri);
+        if(type==null)type="application/octet-stream";
+        byte[] bytes;
+        try(InputStream input=getContentResolver().openInputStream(uri)){
+            if(input==null)throw new IOException("Cannot open file");
+            bytes=limited(input, type.startsWith("image/")?2000000:120000);
+        }
+        String image="", text="";
+        if(type.equals("image/jpeg")||type.equals("image/png")||type.equals("image/webp")){
+            image=android.util.Base64.encodeToString(bytes,android.util.Base64.NO_WRAP);
+        } else if(type.startsWith("text/")||name.matches("(?i).*\\.(json|js|ts|tsx|jsx|py|html|css|md|csv|xml|yaml|yml|java|txt)$")){
+            java.nio.charset.CharsetDecoder decoder=StandardCharsets.UTF_8.newDecoder();
+            decoder.onMalformedInput(java.nio.charset.CodingErrorAction.REPORT);
+            text=decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+        } else throw new IOException("Choose a text file or JPEG, PNG or WebP image");
+        attachedName=name;attachedText=text;attachedImage=image;attachedMime=type;home();return;
+    }if(req==IMPORT_EXTENSION){try(InputStream input=getContentResolver().openInputStream(data.getData())){if(input==null)throw new IOException("Unable to open this file");integrations.importText(ApiTransport.utf8(input,48000));}return;}if(req==EXPORT_PROJECT){ArrayList<File> list=new ArrayList<>();collect(workspace,list);try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(getContentResolver().openOutputStream(data.getData()))){for(File f:list){zip.putNextEntry(new java.util.zip.ZipEntry(rel(f)));Files.copy(f.toPath(),zip);zip.closeEntry();}}toast("Workspace exported");}else if(req==PICK){String name="imported.txt";try(android.database.Cursor c=getContentResolver().query(data.getData(),null,null,null,null)){if(c!=null&&c.moveToFirst()){int idx=c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(idx>=0)name=c.getString(idx);}}File f=safe(name);if(f.exists())throw new IOException("File already exists");try(InputStream in=getContentResolver().openInputStream(data.getData())){byte[] bytes=limited(in,250000);write(f,new String(bytes,StandardCharsets.UTF_8));}files();}else if(req==EXPORT&&exporting!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){Files.copy(exporting.toPath(),out);}toast("Exported");}}catch(Exception e){toast(e.getMessage());}}
  byte[] limited(InputStream in,int limit)throws Exception{ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(out.size()+n>limit)throw new IOException("Size limit exceeded");out.write(b,0,n);}return out.toByteArray();}
  void runAgent() {
     if (busy) return;
@@ -271,6 +306,11 @@ public class MainActivity extends Activity {
     }
     String message = "Send your prompt, recent history and up to 40,000 characters of project context "
             + "to " + profile.base + "? Tool rounds allowed by this workflow: " + integrations.workflow().toolRounds + ".";
+    if (!attachedName.isEmpty()) message += "\n\nAttached file will be sent: " + attachedName;
+    if (!attachedImage.isEmpty() && profile.format == 3) {
+        toast("Images require an OpenAI-compatible, Anthropic, Gemini or Responses provider");
+        return;
+    }
     int workers = integrations.workerCount();
     if (workers > 0) message += "\n\n" + workers
             + " specialists each make a model call before the coordinator. Provider limits and charges may apply.";
@@ -285,7 +325,7 @@ public class MainActivity extends Activity {
  void startSession(String question) {
     try {
         activeSession = new AgentSession(this, question);
-        history.put(msg("user", question));
+        history.put(msg("user", question + (attachedName.isEmpty() ? "" : "\n[Attached: " + attachedName + "]")));
         persistHistory();
     } catch (Exception error) {
         activeSession = null;

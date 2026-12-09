@@ -185,4 +185,17 @@ public final class IntegrationTest {
         assertSame(AstryxTokens.LIGHT, AstryxTokens.resolve("System", false));
     }
 
+    @Test public void attachmentsUseProviderSpecificImageFormats() throws Exception {
+        JSONArray messages = new JSONArray().put(new JSONObject().put("role", "user").put("content", "Describe")
+                .put("codebyte_image", "YWJj").put("codebyte_mime", "image/png"));
+        for (int format : new int[]{0, 1, 2, 4}) {
+            ModelGateway.Profile profile = new ModelGateway.Profile(format, "https://example.org/v1", "model", "key", false);
+            ModelGateway.Request request = ModelGateway.encode(profile, messages);
+            String body = request.body.toString();
+            assertTrue(body.contains("YWJj"));
+            assertTrue(body.contains("image/png"));
+            assertFalse(body.contains("codebyte_image"));
+        }
+    }
+
 }

@@ -91,6 +91,7 @@ final class ModelGateway {
     }
 
     static Request encode(Profile profile, JSONArray messages) throws Exception {
+        messages = imageMessages(profile.format, messages);
         String base = ApiTransport.https(profile.base).toString().replaceAll("/+$", "");
         if (profile.model.isEmpty() || profile.model.length() > 200) throw new IOException("Enter a model ID");
         if (profile.format == 3) {
@@ -122,15 +123,16 @@ final class ModelGateway {
         for (int i = 0; i < messages.length(); i++) {
             JSONObject message = messages.getJSONObject(i);
             String role = message.getString("role");
-            String content = message.getString("content");
+            String content = message.optString("content", "");
             if ("system".equals(role)) {
                 if (system.length() > 0) system.append("\n\n");
                 system.append(content);
             } else if (profile.format == 1) {
                 turns.put(message);
             } else {
-                turns.put(new JSONObject().put("role", "assistant".equals(role) ? "model" : "user")
-                        .put("parts", new JSONArray().put(new JSONObject().put("text", content))));
+                JSONArray parts = new JSONArray().put(new JSONObject().put("text", content));
+                if (message.has("codebyte_gemini_image")) parts.put(new JSONObject().put("inline_data", message.getJSONObject("codebyte_gemini_image")));
+                turns.put(new JSONObject().put("role", "assistant".equals(role) ? "model" : "user").put("parts", parts));
             }
         }
         if (profile.format == 1) {
@@ -150,6 +152,33 @@ final class ModelGateway {
         }
         return new Request(URI.create(base + "/models/" + model + ":generateContent"), headers,
                 body.put("contents", turns).put("generationConfig", new JSONObject().put("maxOutputTokens", 4096)));
+    }
+
+    static JSONArray imageMessages(int format, JSONArray messages) throws Exception {
+        JSONArray converted = new JSONArray();
+        for (int i=0; i<messages.length(); i++) {
+            JSONObject original=messages.getJSONObject(i);
+            if (!original.has("codebyte_image")) { converted.put(original); continue; }
+            String data=original.getString("codebyte_image"), mime=original.getString("codebyte_mime");
+            String text=original.getString("content");
+            if (format==0) {
+                JSONArray parts=new JSONArray().put(new JSONObject().put("type","text").put("text",text))
+                    .put(new JSONObject().put("type","image_url").put("image_url",new JSONObject().put("url","data:"+mime+";base64,"+data)));
+                converted.put(new JSONObject().put("role","user").put("content",parts));
+            } else if(format==4) {
+                JSONArray parts=new JSONArray().put(new JSONObject().put("type","input_text").put("text",text))
+                    .put(new JSONObject().put("type","input_image").put("image_url","data:"+mime+";base64,"+data));
+                converted.put(new JSONObject().put("role","user").put("content",parts));
+            } else if(format==1) {
+                JSONArray parts=new JSONArray().put(new JSONObject().put("type","text").put("text",text))
+                    .put(new JSONObject().put("type","image").put("source",new JSONObject().put("type","base64").put("media_type",mime).put("data",data)));
+                converted.put(new JSONObject().put("role","user").put("content",parts));
+            } else if(format==2) {
+                converted.put(new JSONObject().put("role","user").put("content",text)
+                    .put("codebyte_gemini_image",new JSONObject().put("mime_type",mime).put("data",data)));
+            } else throw new IOException("This provider cannot send images");
+        }
+        return converted;
     }
 
     static String extract(int format, JSONObject packet) throws Exception {
