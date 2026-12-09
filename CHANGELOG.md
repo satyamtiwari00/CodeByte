@@ -2,6 +2,28 @@
 
 These entries track published Android previews. The [GitHub Releases page](https://github.com/satyamtiwari00/CodeByte/releases) includes the APK and checksum for each tag.
 
+## v0.5.0-preview-3563fa5
+
+**Published 9 December 2026 · Android preview · 82.0 KiB APK**
+
+CodeByte adds a versioned plugin harness for model providers, connectors, skills, and agent roles.
+
+### Added
+
+- Saved model profiles with separate encrypted keys and provider presets for OpenRouter, OpenRouter Free Models Router, NVIDIA NIM, OpenAI, Anthropic, DeepSeek, and Gemini.
+- A custom HTTPS JSON adapter with a request template, response pointer, and API-key header.
+- A package installer for version 2 JSON manifests and a Skills library that accepts standalone `SKILL.md` instructions. Version 1 manifests still load.
+- Public MCP Registry search and MCP tools, prompts, and resources. Up to four MCP servers can contribute tools to an agent session.
+- A review prompt and workspace index resource in the companion MCP server.
+
+### Verified
+
+Thirteen automated tests passed. The Android API 35 emulator verified the connector catalog, skill activation, and provider presets. The APK passed the signature and size checks. See the [release build](https://github.com/satyamtiwari00/CodeByte/actions/runs/48252662665).
+
+This is a debug-signed preview. Physical devices and live provider credentials still need verification. Plugin manifests add declarative capabilities and guidance. External code can be hosted behind a separate MCP server.
+
+[Download APK](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.5.0-preview-3563fa5/CodeByte-v0.5.0-preview.apk) · [SHA-256 checksum](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.5.0-preview-3563fa5/SHA256SUMS.txt) · [Plugin author guide](https://github.com/satyamtiwari00/CodeByte/blob/v0.5.0-preview-3563fa5/docs/plugins.md)
+
 ## v0.4.0-preview-93d2c82
 
 **Published 9 December 2026 · Android preview · 61.7 KiB APK**
@@ -38,4 +60,4 @@ This version is preserved as a debug-signed historical preview. For the newer AP
 - **v0.2 development work** improved the Android UI and added persistent history, cancellation, workspace search, ZIP export, and file backups.
 - **v0.3 development work** added isolated projects, per-project histories, syntax highlighting, and bounded read-only workspace tools.
 
-GitHub’s published release history contains the two preview tags listed above.
+The versions above have published GitHub preview tags.

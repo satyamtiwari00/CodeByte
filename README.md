@@ -4,16 +4,17 @@
 
 [![Android preview build](https://github.com/satyamtiwari00/CodeByte/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/satyamtiwari00/CodeByte/actions/workflows/build.yml)
 
-[Download Android APK](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.4.0-preview-93d2c82/CodeByte-v0.4.0-preview.apk) · [All releases](https://github.com/satyamtiwari00/CodeByte/releases) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/satyamtiwari00/CodeByte/issues/new)
+[Download Android APK](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.5.0-preview-3563fa5/CodeByte-v0.5.0-preview.apk) · [All releases](https://github.com/satyamtiwari00/CodeByte/releases) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/satyamtiwari00/CodeByte/issues/new)
 
 ## Install
 
-Download the **[v0.4.0 Android preview](https://github.com/satyamtiwari00/CodeByte/releases/tag/v0.4.0-preview-93d2c82)** for Android 8.0 (API 26) or newer. The APK is **61.7 KiB** and comes with a [SHA-256 checksum](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.4.0-preview-93d2c82/SHA256SUMS.txt). This is a debug-signed preview verified on an Android 15 emulator. If Android requires uninstalling an older preview with a different signing key, export your workspace files first.
+Download the **[v0.5.0 Android preview](https://github.com/satyamtiwari00/CodeByte/releases/tag/v0.5.0-preview-3563fa5)** for Android 8.0 (API 26) or newer. The APK is **82.0 KiB** and comes with a [SHA-256 checksum](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.5.0-preview-3563fa5/SHA256SUMS.txt). This is a debug-signed preview verified on an Android 15 emulator. If Android requires uninstalling an older preview with a different signing key, export your workspace files first.
 
 ### Release history
 
 | Published | Preview | What shipped | APK |
 | --- | --- | --- | --- |
+| 9 Dec 2026 | [v0.5.0](https://github.com/satyamtiwari00/CodeByte/releases/tag/v0.5.0-preview-3563fa5) | Provider and connector plugin packages, custom JSON APIs, reusable skills, and MCP Registry browsing | [82.0 KiB](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.5.0-preview-3563fa5/CodeByte-v0.5.0-preview.apk) |
 | 9 Dec 2026 | [v0.4.0](https://github.com/satyamtiwari00/CodeByte/releases/tag/v0.4.0-preview-93d2c82) | MCP client and companion server, REST connectors, JSON plugins, parallel agents, Anthropic and Gemini adapters | [61.7 KiB](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.4.0-preview-93d2c82/CodeByte-v0.4.0-preview.apk) |
 | 8 Dec 2026 | [v0.1](https://github.com/satyamtiwari00/CodeByte/releases/tag/v0.1-preview) | First public preview, originally called Pocket Agent, with Agent, Plan, and Ask modes and reviewable file edits | [25.7 KiB](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.1-preview/PocketAgent-v0.1-preview.apk) |
 
@@ -54,7 +55,7 @@ Enter a model ID available to your API account. Compatible gateways must support
 
 ### Connectors and MCP
 
-- **MCP over Streamable HTTP.** Add the server’s HTTPS endpoint and an optional bearer token. Browse its tools, inspect input schemas, and send JSON arguments from Tools. Enable up to four MCP servers to expose their catalogs in an Agent session. CodeByte displays the destination and arguments for approval before each proposed tool call.
+- **MCP over Streamable HTTP.** Add the server’s HTTPS endpoint and, when needed, its bearer token or API-key header. Browse its tools, inspect input schemas, and send JSON arguments from Tools. Enable up to four MCP servers to expose their catalogs in an Agent session. CodeByte displays the destination and arguments for approval before each proposed tool call.
 - **REST.** Save an HTTPS endpoint with optional bearer authentication and send GET or JSON POST requests. The GitHub preset starts with the GitHub repository API. Inspect a connector result before attaching it to your next conversation.
 - **Companion MCP server.** The Python server exposes a read-only workspace listing, file reader, review prompt, and file index resource. It supports stdio for desktop MCP clients and loopback Streamable HTTP with a bearer token. To use it from Android, put an HTTPS reverse proxy in front of the loopback listener and connect to the proxy’s `/mcp` URL.
 
