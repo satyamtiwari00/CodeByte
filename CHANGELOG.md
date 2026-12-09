@@ -2,6 +2,15 @@
 
 These entries track published Android previews. The [GitHub Releases page](https://github.com/satyamtiwari00/CodeByte/releases) includes the APK and checksum for each tag.
 
+## v0.6.1-preview-70cf4c1
+
+**Published 9 December 2026 · Android preview · 93.2 KiB APK**
+
+- The Android launcher and app header use the supplied mint-green CodeByte mark. The repository also displays the original artwork.
+- The APK includes the adaptive launcher icon. Android emulator screenshots confirmed that the header displays the logo in both Light and Dark mode. See the [release build](https://github.com/satyamtiwari00/CodeByte/actions/runs/48325579482).
+
+[Download APK](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.6.1-preview-70cf4c1/CodeByte-v0.6.1-preview.apk) · [SHA-256 checksum](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.6.1-preview-70cf4c1/SHA256SUMS.txt)
+
 ## v0.6.0-preview-50fe194
 
 **Published 9 December 2026 · Android preview · 90.0 KiB APK**

@@ -6,16 +6,17 @@
 
 [![Android preview build](https://github.com/satyamtiwari00/CodeByte/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/satyamtiwari00/CodeByte/actions/workflows/build.yml)
 
-[Download Android APK](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.6.0-preview-50fe194/CodeByte-v0.6.0-preview.apk) · [All releases](https://github.com/satyamtiwari00/CodeByte/releases) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/satyamtiwari00/CodeByte/issues/new)
+[Download Android APK](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.6.1-preview-70cf4c1/CodeByte-v0.6.1-preview.apk) · [All releases](https://github.com/satyamtiwari00/CodeByte/releases) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/satyamtiwari00/CodeByte/issues/new)
 
 ## Install
 
-Download the **[v0.6.0 Android preview](https://github.com/satyamtiwari00/CodeByte/releases/tag/v0.6.0-preview-50fe194)** for Android 8.0 (API 26) or newer. The APK is **90.0 KiB** and comes with a [SHA-256 checksum](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.6.0-preview-50fe194/SHA256SUMS.txt). This is a debug-signed preview verified on an Android 15 emulator. If Android requires uninstalling an older preview with a different signing key, export your workspace files first.
+Download the **[v0.6.1 Android preview](https://github.com/satyamtiwari00/CodeByte/releases/tag/v0.6.1-preview-70cf4c1)** for Android 8.0 (API 26) or newer. The APK is **93.2 KiB** and comes with a [SHA-256 checksum](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.6.1-preview-70cf4c1/SHA256SUMS.txt). This is a debug-signed preview verified on an Android 15 emulator. If Android requires uninstalling an older preview with a different signing key, export your workspace files first.
 
 ### Release history
 
 | Published | Preview | What shipped | APK |
 | --- | --- | --- | --- |
+| 9 Dec 2026 | [v0.6.1](https://github.com/satyamtiwari00/CodeByte/releases/tag/v0.6.1-preview-70cf4c1) | Mint-green CodeByte logo in the Android launcher and app header | [93.2 KiB](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.6.1-preview-70cf4c1/CodeByte-v0.6.1-preview.apk) |
 | 9 Dec 2026 | [v0.6.0](https://github.com/satyamtiwari00/CodeByte/releases/tag/v0.6.0-preview-50fe194) | Light and Dark themes, full-screen Settings, ten-agent workflows, editor profiles, OpenCode and Kimi | [90.0 KiB](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.6.0-preview-50fe194/CodeByte-v0.6.0-preview.apk) |
 | 9 Dec 2026 | [v0.5.0](https://github.com/satyamtiwari00/CodeByte/releases/tag/v0.5.0-preview-3563fa5) | Provider and connector plugin packages, custom JSON APIs, reusable skills, and MCP Registry browsing | [82.0 KiB](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.5.0-preview-3563fa5/CodeByte-v0.5.0-preview.apk) |
 | 9 Dec 2026 | [v0.4.0](https://github.com/satyamtiwari00/CodeByte/releases/tag/v0.4.0-preview-93d2c82) | MCP client and companion server, REST connectors, JSON plugins, parallel agents, Anthropic and Gemini adapters | [61.7 KiB](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.4.0-preview-93d2c82/CodeByte-v0.4.0-preview.apk) |
