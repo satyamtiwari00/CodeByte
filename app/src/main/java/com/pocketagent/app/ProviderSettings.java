@@ -178,6 +178,54 @@ final class ProviderSettings {
         filter.run();
     }
 
+    void chooseSavedProfile() {
+        if (app.busy) { app.toast("Stop the current request before switching models"); return; }
+        if (profiles.isEmpty()) { show(); return; }
+        String[] labels = new String[profiles.size() + 1];
+        for (int i = 0; i < profiles.size(); i++) {
+            JSONObject item = profiles.get(i);
+            labels[i] = item.optString("name") + " · " + item.optString("model")
+                    + (item.optString("id").equals(selected) ? " ✓" : "");
+        }
+        labels[profiles.size()] = "Manage providers and models";
+        new AlertDialog.Builder(app).setTitle("Choose a model")
+                .setItems(labels, (dialog, which) -> {
+                    if (which == profiles.size()) { show(); return; }
+                    String previous = selected;
+                    try {
+                        selected = profiles.get(which).getString("id");
+                        save();
+                        app.home();
+                    } catch (Exception error) { selected = previous; app.toast("Could not switch models"); }
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void chooseModel(List<String> models, EditText target) {
+        if (models.isEmpty()) { app.toast("No models returned. Enter a model ID manually."); return; }
+        LinearLayout content = app.vertical();
+        content.setPadding(app.dp(16), 0, app.dp(16), 0);
+        EditText search = app.field("", "Search model IDs");
+        search.setSingleLine(true);
+        content.addView(search);
+        android.widget.ListView list = new android.widget.ListView(app);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(app, android.R.layout.simple_list_item_1, new ArrayList<>(models));
+        list.setAdapter(adapter);
+        content.addView(list, new LinearLayout.LayoutParams(-1, app.dp(360)));
+        AlertDialog dialog = new AlertDialog.Builder(app).setTitle("Choose a model")
+                .setView(content).setNegativeButton("Cancel", null).create();
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) { adapter.getFilter().filter(text); }
+            @Override public void afterTextChanged(android.text.Editable text) {}
+        });
+        list.setOnItemClickListener((parent, view, index, id) -> {
+            String selectedId = adapter.getItem(index);
+            if (selectedId != null) target.setText(selectedId);
+            dialog.dismiss();
+        });
+        dialog.show();
+    }
+
     private void profileActions(JSONObject item) {
         new AlertDialog.Builder(app).setTitle(item.optString("name"))
                 .setItems(new String[]{"Use this provider", "Edit profile", "Test connection", "Remove profile"},
@@ -238,6 +286,27 @@ final class ProviderSettings {
         form.addView(name);
         form.addView(app.caption("Model ID"));
         form.addView(model);
+        form.addView(app.button("Browse available models", () -> {
+            try {
+                int adapter = format.getSelectedItemPosition();
+                if (adapter != 0 && adapter != 4) {
+                    app.toast("Model browsing supports OpenAI-compatible providers. Enter the ID manually.");
+                    return;
+                }
+                String endpoint = url.getText().toString().trim();
+                String credential = token.getText().toString().trim();
+                java.net.URI destination = ApiTransport.https(endpoint);
+                if (existing != null && !credential.isEmpty() && credential.equals(existing.optString("key"))
+                        && !destination.getRawAuthority().equalsIgnoreCase(
+                        ApiTransport.https(existing.getString("url")).getRawAuthority())) {
+                    token.setText("");
+                    throw new java.io.IOException("Enter the credentials for the new endpoint");
+                }
+                app.integrations.request("Loading models", group -> ModelCatalog.fetch(endpoint, credential, group),
+                        models -> chooseModel(models, model));
+            } catch (Exception error) { app.toast(error.getMessage()); }
+        }));
+        form.addView(app.caption("Model availability and pricing depend on your provider. You can also enter an ID manually."));
         form.addView(app.caption("API key"));
         form.addView(token);
         app.gap(form, 10);
