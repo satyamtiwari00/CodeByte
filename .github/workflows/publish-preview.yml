@@ -1,38 +1,64 @@
-name: Publish Android preview
+name: Sync published release notes
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/publish-preview.yml']
+    paths:
+      - CHANGELOG.md
+      - .github/workflows/publish-preview.yml
   workflow_dispatch:
 permissions:
   contents: write
-  actions: read
 concurrency:
-  group: publish-pocketagent-preview
+  group: codebyte-release-notes
   cancel-in-progress: false
 jobs:
-  release:
+  sync:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
+    timeout-minutes: 5
     steps:
-      - name: Download the successful Android build
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Apply changelog entries to existing previews
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh run download 48120617369 --name PocketAgent-debug --dir dist
-          test -s dist/app-debug.apk
-          unzip -tq dist/app-debug.apk
-          mv dist/app-debug.apk dist/PocketAgent-v0.1-preview.apk
-          (cd dist && sha256sum PocketAgent-v0.1-preview.apk > SHA256SUMS.txt)
-      - name: Publish preview release
-        run: |
-          if gh release view v0.1-preview >/dev/null 2>&1; then
-            echo "Release already exists; not replacing assets."
-            exit 0
-          fi
-          gh release create v0.1-preview dist/PocketAgent-v0.1-preview.apk dist/SHA256SUMS.txt \
-            --target 3edad3b7e83c65e49484fb5d411c54651a73c4d0 \
-            --title "Pocket Agent v0.1 | Android Preview" \
-            --prerelease \
-            --notes "First public development preview. Includes the redesigned native interface, Agent/Plan/Ask modes, file editing with approval, and custom compatible model settings. Debug-signed APK; physical-device and live API testing are pending. Terminal, MCP and autonomous execution are not included. Use only eligible API providers. Future debug builds may require reinstalling due to signing-key differences."
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import re
+          import subprocess
+
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          sections = re.split(r"^## ([^\n]+)$", changelog, flags=re.MULTILINE)
+          entries = {
+              heading: body.strip()
+              for heading, body in zip(sections[1::2], sections[2::2])
+              if re.fullmatch(r"v[0-9]+(?:\.[0-9]+)+-preview(?:-[0-9a-f]+)?", heading)
+          }
+          if not entries or any(not notes for notes in entries.values()):
+              raise SystemExit("No complete preview entries found in CHANGELOG.md")
+
+          for tag, notes in entries.items():
+              result = subprocess.check_output(
+                  ["gh", "release", "view", tag, "--json", "url,body,isDraft,isPrerelease"],
+                  text=True,
+                  encoding="utf-8",
+              )
+              release = json.loads(result)
+              if release["isDraft"] or not release["isPrerelease"]:
+                  raise SystemExit(f"{tag} must be a published prerelease")
+              if release["body"].strip() == notes:
+                  print(f"{tag} notes are already current", flush=True)
+                  continue
+              subprocess.run(
+                  ["gh", "release", "edit", tag, "--notes-file", "-"],
+                  input=notes + "\n",
+                  text=True,
+                  encoding="utf-8",
+                  check=True,
+              )
+              print(f"Updated {release['url']}", flush=True)
+          PY

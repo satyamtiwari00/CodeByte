@@ -1,8 +1,33 @@
 # CodeByte
 
-CodeByte is a native Android coding workspace with local projects, AI-assisted editing, and configurable model APIs. Open [GitHub Releases](https://github.com/satyamtiwari00/CodeByte/releases) for the current Android preview APK and its SHA-256 checksum.
+**An Android coding workspace with AI agents, local projects, and support for your own model API.**
 
-## Use CodeByte
+[![Android preview build](https://github.com/satyamtiwari00/CodeByte/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/satyamtiwari00/CodeByte/actions/workflows/build.yml)
+
+[Download Android APK](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.4.0-preview-93d2c82/CodeByte-v0.4.0-preview.apk) · [All releases](https://github.com/satyamtiwari00/CodeByte/releases) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/satyamtiwari00/CodeByte/issues/new)
+
+## Install
+
+Download the **[v0.4.0 Android preview](https://github.com/satyamtiwari00/CodeByte/releases/tag/v0.4.0-preview-93d2c82)** for Android 8.0 (API 26) or newer. The APK is **61.7 KiB** and comes with a [SHA-256 checksum](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.4.0-preview-93d2c82/SHA256SUMS.txt). This is a debug-signed preview verified on an Android 15 emulator. If Android requires uninstalling an older preview with a different signing key, export your workspace files first.
+
+### Release history
+
+| Published | Preview | What shipped | APK |
+| --- | --- | --- | --- |
+| 9 Dec 2026 | [v0.4.0](https://github.com/satyamtiwari00/CodeByte/releases/tag/v0.4.0-preview-93d2c82) | MCP client and companion server, REST connectors, JSON plugins, parallel agents, Anthropic and Gemini adapters | [61.7 KiB](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.4.0-preview-93d2c82/CodeByte-v0.4.0-preview.apk) |
+| 8 Dec 2026 | [v0.1](https://github.com/satyamtiwari00/CodeByte/releases/tag/v0.1-preview) | First public preview, originally called Pocket Agent, with Agent, Plan, and Ask modes and reviewable file edits | [25.7 KiB](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.1-preview/PocketAgent-v0.1-preview.apk) |
+
+## What CodeByte can do
+
+| Feature | How it works |
+| --- | --- |
+| Local projects | Import, edit, and search files. Keep a chat history per project and export the workspace as ZIP. |
+| AI-assisted changes | Use Agent, Plan, or Ask. Review each proposed file replacement before applying it. |
+| Parallel agents | Run up to three read-only specialists, then let the coordinator combine their findings. |
+| Connectors and plugins | Browse MCP tools, make HTTPS REST requests, and add specialist roles through JSON manifests. |
+| Model providers | Configure an OpenAI-compatible, Anthropic Messages, or Gemini endpoint with your own model ID and credentials. |
+
+## Quick start
 
 1. Open **Settings** and select an API format. Enter a base URL, model ID, and API key if your provider requires one.
 2. Open **Projects** to create or switch local workspaces. Under **Files**, import, edit, or search project files, or export a workspace ZIP.
@@ -61,8 +86,12 @@ python3 -m unittest -v server.test_codebyte_mcp
 gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
 ```
 
-GitHub Actions runs the unit suites, verifies the APK’s signature and size, and checks the app’s Integrations screen on an API 35 emulator before publishing a debug-signed preview with its checksum. A preview signed with a different key may require a fresh install. Export your workspace first if Android requires uninstalling an older build.
+GitHub Actions runs the unit suites, verifies the APK’s signature and size, and checks the app’s Integrations screen on an API 35 emulator before publishing a debug-signed preview with its checksum.
 
-The current preview covers MCP tools over HTTPS with bearer authentication, declarative plugins, and local file editing. Native Git clone/push, device terminal execution, MCP OAuth and local stdio inside Android, and stable release signing are outside this preview. The companion server runs separately.
+### Preview status
+
+Physical Android devices and live provider accounts still need verification. Native Git clone/push, on-device terminal, MCP OAuth, and stable release signing are pending. The companion MCP server runs separately.
+
+When reporting a bug, include the app version, Android version, and steps to reproduce it. Remove API keys and private project details from logs and screenshots. [Open an issue](https://github.com/satyamtiwari00/CodeByte/issues/new)
 
 The app is independent and is not affiliated with the supported API providers. See [third-party notices](THIRD_PARTY_NOTICES.md) for the Astryx-inspired Android interface.
