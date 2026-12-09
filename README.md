@@ -51,6 +51,12 @@ Open **Settings → Appearance** to choose System, Light, or Dark. CodeByte adap
 3. Use **Agent** for proposed changes, **Plan** to discuss an implementation, and **Ask** to inspect or explain a project. Review proposed file changes before applying them.
 4. Open **Tools** to add connectors, enable a plugin, or run parallel agents. The model receives data from the approved session. The app stores model and connector credentials in app-private storage encrypted with Android Keystore.
 
+### Choose models
+
+In Settings, choose a provider preset (such as OpenRouter or NVIDIA NIM), enter your API key, then tap **Browse available models** to search models returned by that provider. Select one and tap **Save and use**. Use **Choose model** on the chat screen to switch among saved profiles. Add another profile to keep a different model ready.
+
+For FreeLLMAPI or another compatible service, choose **Add custom provider**, select OpenAI-compatible, and enter that service's HTTPS API base URL and any required key. Model discovery uses the provider's `/models` endpoint; if it does not expose a compatible catalog, enter a model ID manually. Model access, modality, free tiers, and pricing depend on the service and account.
+
 ### Model APIs
 
 | Format | Example base URL | Authentication | Streaming |
