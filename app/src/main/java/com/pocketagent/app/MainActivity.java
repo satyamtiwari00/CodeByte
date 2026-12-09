@@ -90,6 +90,9 @@ public class MainActivity extends Activity {
     root.requestApplyInsets();
 
     LinearLayout header = horizontal();
+    Button menuButton = button("☰", this::showNavigation);
+    menuButton.setContentDescription("Open navigation");
+    header.addView(menuButton);
     ImageView mark = new ImageView(this);
     mark.setId(R.id.codebyte_header_logo);
     mark.setImageResource(R.drawable.codebyte_mark);
@@ -110,28 +113,63 @@ public class MainActivity extends Activity {
 
     body = vertical();
     root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
-    gap(root, 10);
-    LinearLayout navigation = horizontal();
-    navigation.setBackground(shape(surface, line, AstryxTokens.PANEL_RADIUS));
-    navigation.setPadding(dp(4), dp(4), dp(4), dp(4));
-    for (String destination : new String[]{"Agent", "Files", "Tools", "Settings"}) {
+ }
+ void showNavigation() {
+    final Dialog drawer = new Dialog(this);
+    LinearLayout panel = vertical();
+    panel.setPadding(dp(16), dp(24), dp(16), dp(24));
+    panel.setBackgroundColor(bg);
+    LinearLayout branding = horizontal();
+    ImageView mark = new ImageView(this);
+    mark.setImageResource(R.drawable.codebyte_mark);
+    mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    mark.setPadding(dp(3), dp(3), dp(3), dp(3));
+    mark.setBackground(shape(getColor(R.color.codebyte_icon_background), 0, 12));
+    mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    branding.addView(mark, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    TextView brand = title("CodeByte", 22);
+    brand.setPadding(dp(12), 0, 0, 0);
+    branding.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+    Button close = button("×", drawer::dismiss);
+    close.setContentDescription("Close navigation");
+    branding.addView(close);
+    panel.addView(branding);
+    gap(panel, 24);
+    panel.addView(caption("WORKSPACE"));
+    gap(panel, 8);
+    String[] destinations = {"Chat", "Files", "Tools", "Settings"};
+    for (String destination : destinations) {
+        boolean selected = page.equals(destination.equals("Chat") ? "Agent" : destination);
         Button item = button(destination, () -> {
+            drawer.dismiss();
             switch (destination) {
-                case "Agent": home(); break;
+                case "Chat": home(); break;
                 case "Files": files(); break;
                 case "Tools": integrations.show(); break;
                 default: settings();
             }
         });
-        boolean selected = page.equals(destination);
+        item.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         item.setSelected(selected);
-        item.setTextColor(selected ? accent : muted);
+        item.setTextColor(selected ? accent : fg);
         item.setBackground(shape(selected ? palette.selected : surface, 0, 12));
-        item.setPadding(dp(2), dp(6), dp(2), dp(6));
-        addWeighted(navigation, item, destination.equals("Settings") ? 0 : 3);
+        panel.addView(item, new LinearLayout.LayoutParams(-1, dp(52)));
+        gap(panel, 6);
     }
-    root.addView(navigation);
+    drawer.setContentView(panel);
+    Window window = drawer.getWindow();
+    if (window != null) {
+        window.setBackgroundDrawableResource(android.R.color.transparent);
+        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        WindowManager.LayoutParams params = window.getAttributes();
+        params.gravity = Gravity.START | Gravity.TOP;
+        params.dimAmount = 0.55f;
+        window.setAttributes(params);
+    }
+    drawer.show();
+    if (window != null) window.setLayout(Math.min(dp(300), getResources().getDisplayMetrics().widthPixels - dp(40)), -1);
  }
+
  void home() {
     page = "Agent";
     shell();

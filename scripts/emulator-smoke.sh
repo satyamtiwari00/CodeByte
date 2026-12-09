@@ -29,7 +29,7 @@ import sys
 from xml.etree import ElementTree
 
 tree = ElementTree.parse("ui.xml")
-node = next(item for item in tree.iter("node") if item.get("text", "").casefold() == sys.argv[1].casefold())
+node = next(item for item in tree.iter("node") if item.get("text", "").casefold() == sys.argv[1].casefold() or item.get("content-desc", "").casefold() == sys.argv[1].casefold())
 left, top, right, bottom = map(int, re.findall(r"\d+", node.attrib["bounds"]))
 subprocess.run(["adb", "shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2)], check=True)
 PYTHON
@@ -70,6 +70,11 @@ check_brand() {
 dump_ui 'content-desc="CodeByte"'
 adb shell pidof com.pocketagent.app
 grep -Fq 'Projects' ui.xml
+dump_ui 'content-desc="Open navigation"'
+tap_label 'Open navigation'
+dump_ui 'text="Chat"'
+grep -Fq 'text="Files"' ui.xml
+grep -Fq 'text="Settings"' ui.xml
 tap_label 'Tools'
 dump_ui 'text="Integrations"'
 dump_ui 'Parallel specialists · 0'
@@ -94,6 +99,8 @@ dump_ui 'Review a code change · enabled'
 adb shell input keyevent 4
 
 dump_ui 'text="Integrations"'
+tap_label 'Open navigation'
+dump_ui 'text="Settings"'
 tap_label 'Settings'
 dump_ui 'text="Model providers"'
 tap_label 'Light'
