@@ -226,7 +226,14 @@ public class MainActivity extends Activity {
     LinearLayout composer = vertical();
     composer.setBackground(shape(surface, line, AstryxTokens.PANEL_RADIUS));
     composer.setPadding(dp(10), dp(6), dp(10), dp(8));
-    prompt = field(draft, "Ask about your project…");
+    ScrollView commandScroll = new ScrollView(this);
+    commandScroll.setFillViewport(false);
+    commandScroll.setVisibility(View.GONE);
+    LinearLayout commandList = vertical();
+    commandScroll.addView(commandList);
+    composer.addView(commandScroll, new LinearLayout.LayoutParams(-1, dp(190)));
+    prompt = field(draft, "Ask anything · type / for commands");
+    prompt.setContentDescription("Chat message");
     prompt.setBackgroundColor(android.graphics.Color.TRANSPARENT);
     prompt.setMinLines(2);
     prompt.setMaxLines(5);
@@ -240,6 +247,31 @@ public class MainActivity extends Activity {
                 ((Button) actions.getChildAt(0)).setText(mode + " ▾");
             }).show());
     actions.addView(modeButton);
+    Runnable updateCommands = () -> {
+        String input = prompt.getText().toString().trim();
+        if (!input.startsWith("/") || input.contains(" ") || input.contains("\n")) {
+            commandScroll.setVisibility(View.GONE);
+            return;
+        }
+        commandList.removeAllViews();
+        int matches = 0;
+        for (String[] command : SLASH_COMMANDS) {
+            if (!command[0].startsWith(input.toLowerCase(Locale.ROOT))) continue;
+            matches++;
+            Button option = button(command[0] + "  ·  " + command[1], () -> runSlash(command[0], modeButton));
+            option.setContentDescription(command[0] + " " + command[1]);
+            option.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            commandList.addView(option);
+        }
+        if (matches == 0) commandList.addView(caption("No matching commands"));
+        commandScroll.setVisibility(View.VISIBLE);
+    };
+    prompt.addTextChangedListener(new android.text.TextWatcher() {
+        @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+        @Override public void onTextChanged(CharSequence text, int start, int before, int count) { updateCommands.run(); }
+        @Override public void afterTextChanged(android.text.Editable text) {}
+    });
+    updateCommands.run();
     actions.addView(button("＋", () -> {
         Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         picker.setType("*/*");
@@ -249,7 +281,18 @@ public class MainActivity extends Activity {
     actions.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
     send = primary(busy ? "Stop" : "Send", () -> {
         if (busy) stopSession();
-        else runAgent();
+        else {
+            String message = prompt.getText().toString().trim();
+            boolean command = false;
+            for (String[] item : SLASH_COMMANDS) if (item[0].equalsIgnoreCase(message)) {
+                runSlash(item[0], modeButton);
+                command = true;
+                break;
+            }
+            if (!command && message.startsWith("/") && !message.contains(" ") && !message.contains("\n"))
+                toast("Unknown command. Type / to see available commands.");
+            else if (!command) runAgent();
+        }
     });
     actions.addView(send);
     composer.addView(actions);
@@ -259,6 +302,39 @@ public class MainActivity extends Activity {
     }));
     if (!integrations.contextAttachment().isEmpty()) body.addView(caption("Connector result attached"));
     refreshChat();
+ }
+ static final String[][] SLASH_COMMANDS = {
+        {"/models", "Choose a saved model"}, {"/mode", "Choose Agent, Plan or Ask"},
+        {"/agent", "Use Agent mode"}, {"/plan", "Use Plan mode"}, {"/ask", "Use Ask mode"},
+        {"/files", "Open project files"}, {"/tools", "Open connectors and skills"},
+        {"/settings", "Open settings"}, {"/projects", "Switch projects"},
+        {"/attach", "Attach a file"}, {"/new", "Start a new chat"}
+ };
+ void runSlash(String command, Button modeButton) {
+    if (busy) { toast("Stop the running task before using commands"); return; }
+    prompt.setText("");
+    switch (command) {
+        case "/models": providers.chooseSavedProfile(); break;
+        case "/mode": modeButton.performClick(); break;
+        case "/agent": case "/plan": case "/ask":
+            mode = command.equals("/agent") ? "Agent" : command.equals("/plan") ? "Plan" : "Ask";
+            modeButton.setText(mode + " ▾");
+            toast(mode + " mode selected"); break;
+        case "/files": files(); break;
+        case "/tools": integrations.show(); break;
+        case "/settings": settings(); break;
+        case "/projects": projects(); break;
+        case "/attach":
+            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            picker.setType("*/*"); picker.addCategory(Intent.CATEGORY_OPENABLE);
+            startActivityForResult(picker, ATTACH_CHAT); break;
+        case "/new":
+            new AlertDialog.Builder(this).setTitle("Start a new chat?")
+                    .setMessage("The current chat history for this project will be cleared.")
+                    .setPositiveButton("New chat", (dialog, which) -> {
+                        history = new JSONArray(); persistHistory(); home();
+                    }).setNegativeButton("Cancel", null).show(); break;
+    }
  }
  void refreshChat(){if(output==null||!page.equals("Agent"))return;android.text.SpannableStringBuilder b=new android.text.SpannableStringBuilder();for(int i=0;i<history.length();i++){JSONObject m=history.optJSONObject(i);if(m==null)continue;boolean user=m.optString("role").equals("user");int start=b.length();b.append(user?"YOU":"CODEBYTE").append("\n");b.setSpan(new android.text.style.ForegroundColorSpan(user?muted:accent),start,b.length(),33);b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),start,b.length(),33);b.append(m.optString("content")).append("\n\n");}if(busy)b.append("Working…");output.setText(b);output.setVisibility(b.length()==0?View.GONE:View.VISIBLE);quick.setVisibility(b.length()==0?View.VISIBLE:View.GONE);chatScroll.post(()->chatScroll.fullScroll(View.FOCUS_DOWN));}
  String renderHistory(){StringBuilder b=new StringBuilder();for(int i=0;i<history.length();i++){JSONObject m=history.optJSONObject(i);if(m!=null)b.append(m.optString("role").equals("user")?"YOU\n":"AGENT\n").append(m.optString("content")).append("\n\n");}return b.length()==0?"Ask me to inspect or modify your project. Configure an API first.":b.toString();}
