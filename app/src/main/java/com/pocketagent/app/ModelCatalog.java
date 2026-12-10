@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -24,6 +25,16 @@ final class ModelCatalog {
         ArrayList<String> result = new ArrayList<>(ids);
         Collections.sort(result, String.CASE_INSENSITIVE_ORDER);
         return result;
+    }
+
+    /** Match anywhere in the model ID without changing its original spelling or order. */
+    static List<String> search(List<String> models, CharSequence query) {
+        String needle = query.toString().trim().toLowerCase(Locale.ROOT);
+        List<String> matches = new ArrayList<>();
+        for (String model : models) {
+            if (model.toLowerCase(Locale.ROOT).contains(needle)) matches.add(model);
+        }
+        return matches;
     }
 
     static List<String> fetch(String base, String key, ApiTransport.RequestGroup group) throws Exception {

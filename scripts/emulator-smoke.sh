@@ -2,6 +2,12 @@
 set -euo pipefail
 
 adb install dist/app-debug.apk
+# Seed the exact legacy on-disk format before the upgraded app first opens.
+adb shell run-as com.pocketagent.app mkdir -p shared_prefs
+cat <<'XML' | adb shell -T run-as com.pocketagent.app tee shared_prefs/MainActivity.xml >/dev/null
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map><string name="history">[{"role":"user","content":"Legacy migration marker"}]</string></map>
+XML
 adb shell wm size 1080x2400
 adb shell wm density 420
 adb shell input keyevent 224
@@ -78,6 +84,25 @@ tap_label '/mode Choose Agent, Plan or Ask'
 dump_ui 'text="Choose mode"'
 tap_label 'Plan'
 dump_ui 'text="Plan ▾"'
+dump_ui 'Legacy migration marker'
+tap_label 'Chat message'
+adb shell input text '/new'
+dump_ui 'content-desc="/new Start a new chat"'
+tap_label '/new Start a new chat'
+dump_ui 'text="New chat"'
+if grep -Fq 'Legacy migration marker' ui.xml; then exit 1; fi
+tap_label 'Chat message'
+adb shell input text 'DraftPersistenceMarker'
+adb shell input keyevent 3
+adb shell am force-stop com.pocketagent.app
+adb shell am start -W -n com.pocketagent.app/.MainActivity
+dump_ui 'DraftPersistenceMarker'
+tap_label 'Chats'
+dump_ui 'Previous chat'
+tap_label 'Previous chat'
+dump_ui 'text="Open"'
+tap_label 'Open'
+dump_ui 'Legacy migration marker'
 adb shell input keyevent 4
 dump_ui 'content-desc="Open navigation"'
 tap_label 'Open navigation'

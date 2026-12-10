@@ -215,7 +215,13 @@ final class ProviderSettings {
                 .setView(content).setNegativeButton("Cancel", null).create();
         search.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence text, int start, int before, int count) { adapter.getFilter().filter(text); }
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                List<String> matches = ModelCatalog.search(models, text);
+                adapter.setNotifyOnChange(false);
+                adapter.clear();
+                adapter.addAll(matches);
+                adapter.notifyDataSetChanged();
+            }
             @Override public void afterTextChanged(android.text.Editable text) {}
         });
         list.setOnItemClickListener((parent, view, index, id) -> {
