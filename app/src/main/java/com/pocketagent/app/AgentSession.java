@@ -39,6 +39,9 @@ final class AgentSession {
         this.guidance = app.integrations.activeGuidance();
         this.roles = app.integrations.activeRoles();
         this.connections = app.integrations.activeMcp();
+        if (CodeByteRepo.PROJECT.equals(app.projectId)) {
+            this.connections.removeIf(connection -> !connection.codeByteScoped());
+        }
         this.attachedResult = app.integrations.contextAttachment();
         this.attachmentName = app.attachedName;
         this.attachmentText = app.attachedText;
