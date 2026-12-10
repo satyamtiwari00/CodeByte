@@ -94,7 +94,17 @@ dump_ui 'text="New chat"'
 if grep -Fq 'Legacy migration marker' ui.xml; then exit 1; fi
 tap_label 'Chat message'
 adb shell input text 'DraftPersistenceMarker'
+dump_ui 'DraftPersistenceMarker'
 adb shell input keyevent 3
+draft_saved() {
+  adb shell run-as com.pocketagent.app cat files/chat-sessions/default.json | grep -Fq '"draft":"DraftPersistenceMarker"'
+}
+# HOME schedules onPause asynchronously; wait for its disk write before simulating process death.
+for attempt in 1 2 3 4 5 6; do
+  if draft_saved; then break; fi
+  sleep 1
+done
+draft_saved
 adb shell am force-stop com.pocketagent.app
 adb shell am start -W -n com.pocketagent.app/.MainActivity
 dump_ui 'DraftPersistenceMarker'

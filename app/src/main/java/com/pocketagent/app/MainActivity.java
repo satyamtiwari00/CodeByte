@@ -8,6 +8,8 @@ public class MainActivity extends Activity {
  String appearance = "System";
  String draft = "";
  ChatSessions sessions;
+ final Handler draftHandler = new Handler(Looper.getMainLooper());
+ final Runnable saveDraftLater = () -> saveDraft();
  String page="Agent",mode="Agent"; LinearLayout quick; ScrollView chatScroll; TextView status; AgentSession activeSession; IntegrationsScreen integrations; ProviderSettings providers; android.app.AlertDialog pendingToolApproval; final int EXPORT_PROJECT=14, IMPORT_EXTENSION=15, ATTACH_CHAT=16;
  String attachedName="", attachedText="", attachedImage="", attachedMime=""; String projectId="default"; File projectRoot; final int MAX_PROJECTS=20; boolean highlighting=false;
  @Override public void onCreate(Bundle state) {
@@ -54,6 +56,7 @@ public class MainActivity extends Activity {
  LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);return l;}
  LinearLayout horizontal(){LinearLayout l=new LinearLayout(this);l.setOrientation(0);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
  @Override protected void onPause() {
+     draftHandler.removeCallbacks(saveDraftLater);
      saveDraft();
      super.onPause();
  }
@@ -373,7 +376,11 @@ public class MainActivity extends Activity {
     };
     prompt.addTextChangedListener(new android.text.TextWatcher() {
         @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
-        @Override public void onTextChanged(CharSequence text, int start, int before, int count) { updateCommands.run(); }
+        @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+             updateCommands.run();
+             draftHandler.removeCallbacks(saveDraftLater);
+             draftHandler.postDelayed(saveDraftLater, 450);
+         }
         @Override public void afterTextChanged(android.text.Editable text) {}
     });
     updateCommands.run();
