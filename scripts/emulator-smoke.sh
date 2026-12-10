@@ -71,6 +71,14 @@ dump_ui 'content-desc="CodeByte"'
 adb shell pidof com.pocketagent.app
 grep -Fq 'Projects' ui.xml
 grep -Fq 'Choose model' ui.xml
+tap_label 'Chat message'
+adb shell input text '/mode'
+dump_ui 'content-desc="/mode Choose Agent, Plan or Ask"'
+tap_label '/mode Choose Agent, Plan or Ask'
+dump_ui 'text="Choose mode"'
+tap_label 'Plan'
+dump_ui 'text="Plan ▾"'
+adb shell input keyevent 4
 dump_ui 'content-desc="Open navigation"'
 tap_label 'Open navigation'
 dump_ui 'text="Chat"'
