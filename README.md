@@ -6,11 +6,15 @@
 
 [![Android preview build](https://github.com/satyamtiwari00/CodeByte/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/satyamtiwari00/CodeByte/actions/workflows/build.yml)
 
-[Download Android APK](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.6.1-preview-70cf4c1/CodeByte-v0.6.1-preview.apk) · [All releases](https://github.com/satyamtiwari00/CodeByte/releases) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/satyamtiwari00/CodeByte/issues/new)
+[Download Android preview](https://github.com/satyamtiwari00/CodeByte/releases) · [Changelog](CHANGELOG.md) · [Feature audit](docs/compatibility.md) · [Report an issue](https://github.com/satyamtiwari00/CodeByte/issues/new)
 
 ## Install
 
-Download the **[v0.6.1 Android preview](https://github.com/satyamtiwari00/CodeByte/releases/tag/v0.6.1-preview-70cf4c1)** for Android 8.0 (API 26) or newer. The APK is **93.2 KiB** and comes with a [SHA-256 checksum](https://github.com/satyamtiwari00/CodeByte/releases/download/v0.6.1-preview-70cf4c1/SHA256SUMS.txt). This is a debug-signed preview verified on an Android 15 emulator. If Android requires uninstalling an older preview with a different signing key, export your workspace files first.
+On the [Releases page](https://github.com/satyamtiwari00/CodeByte/releases), open the newest tested Android preview and download its APK and matching `SHA256SUMS.txt` under Assets. Android 8.0 (API 26) or newer is required. These APKs are debug-signed. To preserve private app data, install an update only if Android accepts it over the installed version. Do not uninstall or clear data to work around a signing mismatch. Project ZIPs do not include private chat history or credentials.
+
+### Saved chats (v0.10.0 preview)
+
+Open **Chats** or type `/sessions`. Search by title or message text, then select a chat to open, rename, archive, or permanently delete it after confirmation. Use **New chat** or `/new` to start a separate conversation. An existing project's legacy history appears as **Previous chat**. Drafts save when leaving a chat or when Android pauses the app. Attachments are not persisted as drafts. Older messages already removed by previous versions cannot be recovered.
 
 ### Release history
 
@@ -26,7 +30,7 @@ Download the **[v0.6.1 Android preview](https://github.com/satyamtiwari00/CodeBy
 
 | Feature | How it works |
 | --- | --- |
-| Local projects | Import, edit, and search files. Keep a chat history per project and export the workspace as ZIP. |
+| Local projects | Import, edit, and search files. Keep separate local conversations per project and export the workspace as ZIP. |
 | AI-assisted changes | Use Agent, Plan, or Ask. Review each proposed file replacement before applying it. |
 | Parallel agents | Run up to ten read-only specialists, then let the coordinator combine their findings. |
 | Connectors and plugins | Browse MCP tools, make HTTPS REST requests, and add specialist roles through JSON manifests. |

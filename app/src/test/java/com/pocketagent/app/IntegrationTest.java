@@ -21,6 +21,17 @@ public final class IntegrationTest {
         catch (java.io.IOException expected) { }
     }
 
+    @Test public void modelCatalogSearchMatchesInsideProviderQualifiedIds() {
+        List<String> ids = Arrays.asList("openai/gpt-4o", "meta-llama/llama-3.3-70b-instruct",
+                "other/vision-llama");
+        assertEquals(Arrays.asList("openai/gpt-4o"), ModelCatalog.search(ids, " GPT-4o "));
+        assertEquals(Arrays.asList("meta-llama/llama-3.3-70b-instruct", "other/vision-llama"),
+                ModelCatalog.search(ids, "llama"));
+        assertEquals(Arrays.asList("meta-llama/llama-3.3-70b-instruct"), ModelCatalog.search(ids, "70b"));
+        assertTrue(ModelCatalog.search(ids, "not-a-model").isEmpty());
+        assertEquals(ids, ModelCatalog.search(ids, "   "));
+    }
+
     @Test public void modelFormatsUseSeparateAuthenticationAndPayloads() throws Exception {
         JSONArray turns = new JSONArray()
                 .put(new JSONObject().put("role", "system").put("content", "system text"))

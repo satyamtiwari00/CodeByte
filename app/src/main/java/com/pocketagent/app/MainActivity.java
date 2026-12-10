@@ -7,6 +7,9 @@ public class MainActivity extends Activity {
  AstryxTokens palette;
  String appearance = "System";
  String draft = "";
+ ChatSessions sessions;
+ final Handler draftHandler = new Handler(Looper.getMainLooper());
+ final Runnable saveDraftLater = () -> saveDraft();
  String page="Agent",mode="Agent"; LinearLayout quick; ScrollView chatScroll; TextView status; AgentSession activeSession; IntegrationsScreen integrations; ProviderSettings providers; android.app.AlertDialog pendingToolApproval; final int EXPORT_PROJECT=14, IMPORT_EXTENSION=15, ATTACH_CHAT=16;
  String attachedName="", attachedText="", attachedImage="", attachedMime=""; String projectId="default"; File projectRoot; final int MAX_PROJECTS=20; boolean highlighting=false;
  @Override public void onCreate(Bundle state) {
@@ -29,12 +32,10 @@ public class MainActivity extends Activity {
     if (!projectId.matches("[A-Za-z0-9_-]{1,40}")) projectId = "default";
     workspace = projectDirectory(projectId);
     workspace.mkdirs();
-    try { history = new JSONArray(getPreferences(0).getString(historyKey(), "[]")); }
-    catch (Exception ignored) {}
+    loadChats();
     integrations = new IntegrationsScreen(this);
     providers = new ProviderSettings(this);
     if (state != null) {
-        draft = state.getString("draft", "");
         mode = state.getString("mode", "Agent");
     }
     if (state != null && state.getBoolean("settings")) settings();
@@ -42,7 +43,6 @@ public class MainActivity extends Activity {
  }
  @Override protected void onSaveInstanceState(Bundle state) {
     super.onSaveInstanceState(state);
-    state.putString("draft", prompt == null ? draft : prompt.getText().toString());
     state.putString("mode", mode);
     state.putBoolean("settings", page.equals("Settings"));
  }
@@ -55,10 +55,123 @@ public class MainActivity extends Activity {
  android.graphics.drawable.GradientDrawable shape(int color,int border,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));if(border!=0)d.setStroke(dp(1),border);return d;}
  LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);return l;}
  LinearLayout horizontal(){LinearLayout l=new LinearLayout(this);l.setOrientation(0);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
- void persistHistory(){while(history.length()>60)history.remove(0);getPreferences(0).edit().putString(historyKey(),history.toString()).apply();}
- File projectDirectory(String id){return id.equals("default")?new File(getFilesDir(),"workspace"):new File(projectRoot,id);}
- String historyKey(){return projectId.equals("default")?"history":"history_"+projectId;}
- void switchProject(String id){if(busy){toast("Stop the current request first");return;}if(!id.matches("[A-Za-z0-9_-]{1,40}")){toast("Use 1–40 letters, numbers, underscores or hyphens");return;}File dest=projectDirectory(id);File[] projects=projectRoot.listFiles();if(!dest.exists()&&projects!=null&&projects.length>=MAX_PROJECTS){toast("Project limit reached");return;}if(!dest.exists()&&!dest.mkdirs()){toast("Unable to create project");return;}persistHistory();integrations.clearAttachment();draft="";if(prompt!=null)prompt.setText("");projectId=id;workspace=dest;getPreferences(0).edit().putString("project",id).apply();try{history=new JSONArray(getPreferences(0).getString(historyKey(),"[]"));}catch(Exception e){history=new JSONArray();}home();}
+ @Override protected void onPause() {
+     draftHandler.removeCallbacks(saveDraftLater);
+     saveDraft();
+     super.onPause();
+ }
+ String historyKey() { return projectId.equals("default") ? "history" : "history_" + projectId; }
+ File projectDirectory(String id) { return id.equals("default") ? new File(getFilesDir(), "workspace") : new File(projectRoot, id); }
+ android.util.AtomicFile chatFile() {
+     return new android.util.AtomicFile(new File(new File(getFilesDir(), "chat-sessions"), projectId + ".json"));
+ }
+ void loadChats() {
+     try {
+         android.util.AtomicFile file = chatFile();
+         try {
+             sessions = ChatSessions.read(new String(file.readFully(), StandardCharsets.UTF_8));
+         } catch (FileNotFoundException absent) {
+             if (file.getBaseFile().exists()
+                     || new File(file.getBaseFile().getPath() + ".bak").exists()) throw absent;
+             sessions = ChatSessions.migrate(getPreferences(0).getString(historyKey(), "[]"));
+         }
+         bindChat();
+     } catch (Exception e) {
+         sessions = null;
+         history = new JSONArray();
+         draft = "";
+         toast("Chats could not be opened. Saved data was left unchanged.");
+     }
+ }
+ void bindChat() {
+     prompt = null;
+     history = sessions.active().messages;
+     draft = sessions.active().draft;
+ }
+ void writeChats() throws Exception {
+     byte[] bytes = sessions.encode().getBytes(StandardCharsets.UTF_8);
+     android.util.AtomicFile file = chatFile();
+     FileOutputStream out = file.startWrite();
+     try {
+         out.write(bytes);
+         file.finishWrite(out);
+     } catch (Exception e) {
+         file.failWrite(out);
+         throw e;
+     }
+     if (!Arrays.equals(bytes, file.readFully())) throw new IOException("Chat write could not be verified");
+     if (getPreferences(0).contains(historyKey())) getPreferences(0).edit().remove(historyKey()).apply();
+ }
+ String composerText() { return prompt == null ? draft : prompt.getText().toString(); }
+ boolean saveDraft() {
+     if (sessions == null) return true;
+     String text = composerText();
+     ChatSessions.Chat chat = sessions.active();
+     if (text.equals(chat.draft)) return true;
+     String before = chat.draft;
+     chat.draft = text;
+     try {
+         writeChats();
+         return true;
+     } catch (Exception e) {
+         chat.draft = before;
+         toast("Chat draft could not be saved");
+         return false;
+     }
+ }
+ void newChat() { changeChat(() -> sessions.create()); }
+ void showSessions() {
+     if (busy) { toast("Stop the current request first"); return; }
+     if (sessions == null) { toast("Saved chats are unavailable"); return; }
+     new SessionPicker(this).show();
+ }
+ void changeChat(Runnable change) {
+     if (busy) { toast("Stop the current request first"); return; }
+     if (sessions == null) { toast("Saved chats are unavailable"); return; }
+     String snapshot = null;
+     String previous = sessions.active().id;
+     String currentDraft = composerText();
+     try {
+         snapshot = sessions.encode();
+         sessions.active().draft = currentDraft;
+         change.run();
+         writeChats();
+     } catch (Exception e) {
+         try {
+             if (snapshot != null) {
+                 sessions = ChatSessions.read(snapshot);
+                 bindChat();
+                 draft = currentDraft;
+             }
+         } catch (JSONException ignored) {}
+         home();
+         toast("Chat change could not be saved");
+         return;
+     }
+     if (!previous.equals(sessions.active().id)) clearChatAttachments();
+     bindChat();
+     home();
+ }
+ void clearChatAttachments() {
+    integrations.clearAttachment();
+    attachedName = attachedText = attachedImage = attachedMime = "";
+ }
+ void switchProject(String id) {
+     if (busy) { toast("Stop the current request first"); return; }
+     if (!id.matches("[A-Za-z0-9_-]{1,40}")) { toast("Use 1–40 letters, numbers, underscores or hyphens"); return; }
+     File dest = projectDirectory(id);
+     File[] projects = projectRoot.listFiles();
+     if (!dest.exists() && projects != null && projects.length >= MAX_PROJECTS) { toast("Project limit reached"); return; }
+     if (!saveDraft()) return;
+     if (!dest.exists() && !dest.mkdirs()) { toast("Unable to create project"); return; }
+     clearChatAttachments();
+     prompt = null;
+     projectId = id;
+     workspace = dest;
+     getPreferences(0).edit().putString("project", id).apply();
+     loadChats();
+     home();
+ }
  void projects(){if(busy){toast("Stop the current request first");return;}ArrayList<String> ids=new ArrayList<>();ids.add("default");File[] dirs=projectRoot.listFiles();if(dirs!=null)for(File d:dirs)if(d.isDirectory()&&d.getName().matches("[A-Za-z0-9_-]{1,40}"))ids.add(d.getName());Collections.sort(ids);new AlertDialog.Builder(this).setTitle("Switch project").setItems(ids.toArray(new String[0]),(d,w)->switchProject(ids.get(w))).setPositiveButton("New project",(d,w)->{EditText e=field("","Project name");new AlertDialog.Builder(this).setTitle("New local project").setView(e).setPositiveButton("Create",(a,b)->switchProject(e.getText().toString().trim())).setNegativeButton("Cancel",null).show();}).setNegativeButton("Cancel",null).show();}
  void gap(LinearLayout l,int n){View v=new View(this);l.addView(v,new LinearLayout.LayoutParams(1,dp(n)));}
  TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextColor(fg);t.setTextSize(size);t.setPadding(dp(2),dp(6),dp(2),dp(6));t.setLineSpacing(dp(3),1f);return t;}
@@ -178,14 +291,9 @@ public class MainActivity extends Activity {
     heading.setSingleLine(true);
     heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
     top.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
-    top.addView(button("New chat", () -> {
-        if (busy) return;
-        history = new JSONArray();
-        persistHistory();
-        prompt.setText("");
-        home();
-    }));
+    top.addView(button("Chats", this::showSessions));
     body.addView(top);
+    if (sessions != null) body.addView(caption(sessions.active().title));
     String model = modelProfile().model;
     status = caption(busy ? "Working…" : model.isEmpty() ? "Choose a model in Settings" : model);
     status.setSingleLine(true);
@@ -268,7 +376,11 @@ public class MainActivity extends Activity {
     };
     prompt.addTextChangedListener(new android.text.TextWatcher() {
         @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
-        @Override public void onTextChanged(CharSequence text, int start, int before, int count) { updateCommands.run(); }
+        @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+             updateCommands.run();
+             draftHandler.removeCallbacks(saveDraftLater);
+             draftHandler.postDelayed(saveDraftLater, 450);
+         }
         @Override public void afterTextChanged(android.text.Editable text) {}
     });
     updateCommands.run();
@@ -308,7 +420,8 @@ public class MainActivity extends Activity {
         {"/agent", "Use Agent mode"}, {"/plan", "Use Plan mode"}, {"/ask", "Use Ask mode"},
         {"/files", "Open project files"}, {"/tools", "Open connectors and skills"},
         {"/settings", "Open settings"}, {"/projects", "Switch projects"},
-        {"/attach", "Attach a file"}, {"/new", "Start a new chat"}
+        {"/attach", "Attach a file"}, {"/new", "Start a new chat"},
+         {"/sessions", "Open saved chats"}
  };
  void runSlash(String command, Button modeButton) {
     if (busy) { toast("Stop the running task before using commands"); return; }
@@ -328,12 +441,8 @@ public class MainActivity extends Activity {
             Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             picker.setType("*/*"); picker.addCategory(Intent.CATEGORY_OPENABLE);
             startActivityForResult(picker, ATTACH_CHAT); break;
-        case "/new":
-            new AlertDialog.Builder(this).setTitle("Start a new chat?")
-                    .setMessage("The current chat history for this project will be cleared.")
-                    .setPositiveButton("New chat", (dialog, which) -> {
-                        history = new JSONArray(); persistHistory(); home();
-                    }).setNegativeButton("Cancel", null).show(); break;
+        case "/new": newChat(); break;
+        case "/sessions": showSessions(); break;
     }
  }
  void refreshChat(){if(output==null||!page.equals("Agent"))return;android.text.SpannableStringBuilder b=new android.text.SpannableStringBuilder();for(int i=0;i<history.length();i++){JSONObject m=history.optJSONObject(i);if(m==null)continue;boolean user=m.optString("role").equals("user");int start=b.length();b.append(user?"YOU":"CODEBYTE").append("\n");b.setSpan(new android.text.style.ForegroundColorSpan(user?muted:accent),start,b.length(),33);b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),start,b.length(),33);b.append(m.optString("content")).append("\n\n");}if(busy)b.append("Working…");output.setText(b);output.setVisibility(b.length()==0?View.GONE:View.VISIBLE);quick.setVisibility(b.length()==0?View.VISIBLE:View.GONE);chatScroll.post(()->chatScroll.fullScroll(View.FOCUS_DOWN));}
@@ -444,13 +553,20 @@ public class MainActivity extends Activity {
     }
  }
  void startSession(String question) {
+    if (sessions == null) { toast("Saved chats are unavailable"); return; }
+    ChatSessions.Chat chat = sessions.active();
+    int oldLength = history.length();
+    String oldDraft = chat.draft;
     try {
         activeSession = new AgentSession(this, question);
         history.put(msg("user", question + (attachedName.isEmpty() ? "" : "\n[Attached: " + attachedName + "]")));
-        persistHistory();
+        chat.draft = "";
+        writeChats();
     } catch (Exception error) {
+        if (history.length() > oldLength) history.remove(oldLength);
+        chat.draft = oldDraft;
         activeSession = null;
-        toast(error.getMessage());
+        toast("Could not start: " + error.getMessage());
         return;
     }
     integrations.clearAttachment();
@@ -512,7 +628,27 @@ public class MainActivity extends Activity {
  boolean shareable(String path){String p=path.toLowerCase(Locale.ROOT);for(String part:p.split("/")){if(part.startsWith(".")||part.contains("secret")||part.contains("credential")||part.contains("password")||part.contains("token")||part.equals("node_modules")||part.equals("build")||part.equals("dist"))return false;}return !(p.endsWith(".pem")||p.endsWith(".key")||p.endsWith(".jks")||p.endsWith(".keystore")||p.endsWith(".p12")||p.endsWith(".pfx"));}
  String toolResult(JSONObject tool)throws Exception{String name=tool.optString("name"),arg=tool.optString("argument","");if(arg.length()>300)throw new IOException("Invalid argument");if(!Arrays.asList("read_file","list_files","search_files").contains(name))throw new IOException("Unknown tool");if(name.equals("read_file")){File f=safe(arg);if(!shareable(rel(f)))throw new IOException("Restricted path");if(!f.isFile())throw new IOException("File does not exist");String t=read(f);return t.substring(0,Math.min(t.length(),12000));}ArrayList<File> list=new ArrayList<>();collect(workspace,list);StringBuilder out=new StringBuilder();for(File f:list){String path=rel(f);if(!shareable(path))continue;if(name.equals("list_files")){out.append(path).append('\n');}else if(name.equals("search_files")){if(arg.isEmpty())throw new IOException("Empty search");String query=arg.toLowerCase(Locale.ROOT);try{String t=read(f);int i=t.toLowerCase(Locale.ROOT).indexOf(query);if(i>=0){out.append(path).append(": ").append(t.substring(Math.max(0,i-80),Math.min(t.length(),i+240))).append('\n');}else if(path.toLowerCase(Locale.ROOT).contains(query))out.append(path).append('\n');}catch(Exception ignored){}}else throw new IOException("Unknown tool");if(out.length()>=12000)break;}return out.substring(0,Math.min(12000,out.length()));}
  JSONObject decodeReply(String raw)throws Exception{String r=raw.trim();if(r.startsWith("```")&&r.lastIndexOf("```")>2)r=r.substring(r.indexOf('\n')+1,r.lastIndexOf("```"));return new JSONObject(r);}
- void finishReply(String reply, boolean requestAllowsEdits){busy=false;try{String r=reply.trim();if(r.startsWith("```")){r=r.substring(r.indexOf('\n')+1,r.lastIndexOf("```"));}JSONObject obj=new JSONObject(r);history.put(msg("assistant",obj.optString("summary",reply)));persistHistory();home();JSONArray edits=obj.optJSONArray("edits");if(requestAllowsEdits&&edits!=null&&edits.length()>0)review(edits,0);}catch(Exception e){try{history.put(msg("assistant",reply));persistHistory();}catch(Exception ignored){}home();}}
+ void finishReply(String reply, boolean requestAllowsEdits) {
+    busy = false;
+    String content = reply;
+    JSONArray edits = null;
+    try {
+        JSONObject obj = decodeReply(reply);
+        content = obj.optString("summary", reply);
+        edits = obj.optJSONArray("edits");
+    } catch (Exception ignored) {}
+    try {
+        history.put(msg("assistant", content));
+        sessions.active().draft = composerText();
+        writeChats();
+    } catch (Exception e) {
+        home();
+        toast("Reply is visible but could not be saved");
+        return;
+    }
+    home();
+    if (requestAllowsEdits && edits != null && edits.length() > 0) review(edits, 0);
+ }
  void review(JSONArray a,int i){if(i>=a.length()||i>=20)return;try{JSONObject item=a.getJSONObject(i);File f=safe(item.getString("path"));String content=item.getString("content");if(content.length()>250000)throw new IOException("Edit exceeds size limit");ScrollView sc=new ScrollView(this);boolean existed=f.exists();String before=existed?read(f):"";TextView t=mono((existed?"CURRENT FILE":"NEW FILE")+"\n"+before+"\n\nPROPOSED FULL CONTENT\n"+content,13);t.setTextColor(fg);sc.setBackgroundColor(bg);t.setTextIsSelectable(true);sc.addView(t);new AlertDialog.Builder(this).setTitle("Approve edit: "+rel(f)).setView(sc).setPositiveButton("Apply",(d,w)->{try{if(f.exists()!=existed||(existed&&!read(f).equals(before)))throw new IOException("File changed after review. Ask for a fresh edit.");if(existed){File backup=new File(getFilesDir(),"edit-backups/"+projectId+"/"+rel(f));backup.getParentFile().mkdirs();Files.copy(f.toPath(),backup.toPath(),StandardCopyOption.REPLACE_EXISTING);}write(f,content);toast("Saved "+rel(f));}catch(Exception e){toast(e.getMessage());}review(a,i+1);}).setNegativeButton("Skip",(d,w)->review(a,i+1)).setNeutralButton("Stop",null).show();}catch(Exception e){toast("Invalid edit skipped");review(a,i+1);}}
  void toast(String s){Toast.makeText(this,s==null?"Error":s,Toast.LENGTH_LONG).show();}
 }
