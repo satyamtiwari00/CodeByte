@@ -28,6 +28,14 @@ dump_ui() {
   return 1
 }
 
+hide_ime() {
+  local state
+  state=$(adb shell dumpsys input_method)
+  if grep -Eq 'mInputShown=true|mIsInputViewShown=true' <<< "$state"; then
+    adb shell input keyevent KEYCODE_BACK
+  fi
+}
+
 tap_label() {
   python3 - "$1" <<'PYTHON'
 import re
@@ -80,6 +88,7 @@ grep -Fq 'Projects' ui.xml
 grep -Fq 'Choose model' ui.xml
 tap_label 'Chat message'
 adb shell input text '/mode'
+hide_ime
 dump_ui 'content-desc="/mode Choose Agent, Plan or Ask"'
 tap_label '/mode Choose Agent, Plan or Ask'
 dump_ui 'text="Choose mode"'
@@ -88,6 +97,7 @@ dump_ui 'text="Plan ▾"'
 dump_ui 'Legacy migration marker'
 tap_label 'Chat message'
 adb shell input text '/new'
+hide_ime
 dump_ui 'content-desc="/new Start a new chat"'
 tap_label '/new Start a new chat'
 dump_ui 'text="New chat"'
@@ -121,6 +131,14 @@ dump_ui 'text="Chat"'
 grep -Fq 'text="Files"' ui.xml
 grep -Fq 'text="Settings"' ui.xml
 tap_label 'Tools'
+dump_ui 'text="Integrations"'
+tap_label 'CodeByte on GitHub'
+dump_ui 'text="Connect GitHub read only"'
+dump_ui 'Import public CodeByte source'
+tap_label 'Connect GitHub read only'
+dump_ui 'Fine-grained GitHub token'
+dump_ui 'Save and enable'
+tap_label 'Cancel'
 dump_ui 'text="Integrations"'
 dump_ui 'Parallel specialists · 0'
 tap_label 'Parallel specialists · 0'

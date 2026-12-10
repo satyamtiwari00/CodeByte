@@ -57,7 +57,7 @@ Open **Settings → Appearance** to choose System, Light, or Dark. CodeByte adap
 
 ### Slash commands
 
-In chat, type `/` to open a searchable command menu. Use `/models`, `/mode`, `/agent`, `/plan`, `/ask`, `/files`, `/tools`, `/settings`, `/projects`, `/attach`, or `/new`. `/new` asks before clearing the current project's chat history. These are the commands currently implemented; OpenCode command compatibility is not complete.
+In chat, type `/` to open a searchable command menu. Use `/models`, `/mode`, `/agent`, `/plan`, `/ask`, `/files`, `/tools`, `/settings`, `/projects`, `/attach`, `/sessions`, `/new`, or `/codebyte`. `/new` starts a separate chat without clearing the current one. These are the commands currently implemented; OpenCode command compatibility is not complete.
 
 ### Choose models
 
@@ -79,6 +79,7 @@ Enter a model ID available to your API account. Compatible gateways must support
 ### Connectors and MCP
 
 - **MCP over Streamable HTTP.** Add the server’s HTTPS endpoint and, when needed, its bearer token or API-key header. Browse its tools, inspect input schemas, and send JSON arguments from Tools. Enable up to four MCP servers to expose their catalogs in an Agent session. CodeByte displays the destination and arguments for approval before each proposed tool call.
+- **CodeByte on GitHub.** Add a repository-scoped read-only connector, import the public source snapshot, and draft changes with your configured model. See the [Android setup guide](docs/codebyte-github.md).
 - **REST.** Save an HTTPS endpoint with optional bearer authentication and send GET or JSON POST requests. The GitHub preset starts with the GitHub repository API. Inspect a connector result before attaching it to your next conversation.
 - **Companion MCP server.** The Python server exposes a read-only workspace listing, file reader, review prompt, and file index resource. It supports stdio for desktop MCP clients and loopback Streamable HTTP with a bearer token. To use it from Android, put an HTTPS reverse proxy in front of the loopback listener and connect to the proxy’s `/mcp` URL.
 
