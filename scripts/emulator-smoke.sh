@@ -124,10 +124,10 @@ tap_label 'Tools'
 dump_ui 'text="Integrations"'
 tap_label 'CodeByte on GitHub'
 dump_ui 'text="Connect GitHub read only"'
-grep -Fq 'Import public CodeByte source' ui.xml
+dump_ui 'Import public CodeByte source'
 tap_label 'Connect GitHub read only'
 dump_ui 'Fine-grained GitHub token'
-grep -Fq 'Save and enable' ui.xml
+dump_ui 'Save and enable'
 tap_label 'Cancel'
 dump_ui 'text="Integrations"'
 dump_ui 'Parallel specialists · 0'
