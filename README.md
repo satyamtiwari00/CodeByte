@@ -51,6 +51,10 @@ Open **Settings → Appearance** to choose System, Light, or Dark. CodeByte adap
 3. Use **Agent** for proposed changes, **Plan** to discuss an implementation, and **Ask** to inspect or explain a project. Review proposed file changes before applying them.
 4. Open **Tools** to add connectors, enable a plugin, or run parallel agents. The model receives data from the approved session. The app stores model and connector credentials in app-private storage encrypted with Android Keystore.
 
+### Slash commands
+
+In chat, type `/` to open a searchable command menu. Use `/models`, `/mode`, `/agent`, `/plan`, `/ask`, `/files`, `/tools`, `/settings`, `/projects`, `/attach`, or `/new`. `/new` asks before clearing the current project's chat history. These are the commands currently implemented; OpenCode command compatibility is not complete.
+
 ### Choose models
 
 In Settings, choose a provider preset (such as OpenRouter or NVIDIA NIM), enter your API key, then tap **Browse available models** to search models returned by that provider. Select one and tap **Save and use**. Use **Choose model** on the chat screen to switch among saved profiles. Add another profile to keep a different model ready.
