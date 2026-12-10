@@ -23,6 +23,7 @@ dump_ui() {
     if grep -Fiq "$label" ui.xml; then return; fi
     sleep 2
   done
+  echo "Missing from emulator UI: $label" >&2
   cat ui.xml
   return 1
 }
@@ -103,7 +104,7 @@ tap_label 'Previous chat'
 dump_ui 'text="Open"'
 tap_label 'Open'
 dump_ui 'Legacy migration marker'
-adb shell input keyevent 4
+# The cold restart already dismissed the IME. Back here would exit the app.
 dump_ui 'content-desc="Open navigation"'
 tap_label 'Open navigation'
 dump_ui 'text="Chat"'
