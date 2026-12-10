@@ -421,7 +421,7 @@ public class MainActivity extends Activity {
         {"/files", "Open project files"}, {"/tools", "Open connectors and skills"},
         {"/settings", "Open settings"}, {"/projects", "Switch projects"},
         {"/attach", "Attach a file"}, {"/new", "Start a new chat"},
-         {"/sessions", "Open saved chats"}
+         {"/sessions", "Open saved chats"}, {"/codebyte", "Draft a local CodeByte improvement"}
  };
  void runSlash(String command, Button modeButton) {
     if (busy) { toast("Stop the running task before using commands"); return; }
@@ -443,6 +443,16 @@ public class MainActivity extends Activity {
             startActivityForResult(picker, ATTACH_CHAT); break;
         case "/new": newChat(); break;
         case "/sessions": showSessions(); break;
+        case "/codebyte":
+            if (!projectId.equals(CodeByteRepo.PROJECT)) { integrations.codeByteOnGitHub(); break; }
+            mode = "Agent";
+            modeButton.setText("Agent ▾");
+            prompt.setText("Improve this local CodeByte source snapshot. Inspect the relevant files first. "
+                    + "If needed, cross-check the original satyamtiwari00/CodeByte repo with approved read-only tools. "
+                    + "Propose a small local change for my review. List tests I should run and say which were not run. "
+                    + "Do not push, publish, or modify the installed app. My requirement: ");
+            prompt.setSelection(prompt.length());
+            break;
     }
  }
  void refreshChat(){if(output==null||!page.equals("Agent"))return;android.text.SpannableStringBuilder b=new android.text.SpannableStringBuilder();for(int i=0;i<history.length();i++){JSONObject m=history.optJSONObject(i);if(m==null)continue;boolean user=m.optString("role").equals("user");int start=b.length();b.append(user?"YOU":"CODEBYTE").append("\n");b.setSpan(new android.text.style.ForegroundColorSpan(user?muted:accent),start,b.length(),33);b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),start,b.length(),33);b.append(m.optString("content")).append("\n\n");}if(busy)b.append("Working…");output.setText(b);output.setVisibility(b.length()==0?View.GONE:View.VISIBLE);quick.setVisibility(b.length()==0?View.VISIBLE:View.GONE);chatScroll.post(()->chatScroll.fullScroll(View.FOCUS_DOWN));}

@@ -65,7 +65,7 @@ final class IntegrationsScreen {
         }
     }
 
-    private void save() {
+    private boolean save() {
         try {
             JSONArray connectionData = new JSONArray();
             for (Extensions.Connection connection : connections) connectionData.put(connection.json());
@@ -73,8 +73,10 @@ final class IntegrationsScreen {
                     .put("activePlugins", new JSONArray(selectedPlugins)).put("skills", new JSONArray(enabledSkills))
                     .put("workers", workers).put("workflow", workflowKey).put("editor", editorKey).put("plugins", new JSONArray(plugins))
                     .put("connections", connectionData).toString());
+            return true;
         } catch (Exception error) {
             activity.toast("Could not save integrations");
+            return false;
         }
     }
 
@@ -273,6 +275,7 @@ final class IntegrationsScreen {
             contents.addView(activity.caption("An agent session is running. Return to Agent to stop it."));
             return;
         }
+        contents.addView(activity.button("CodeByte on GitHub", this::codeByteOnGitHub));
         contents.addView(activity.button("Browse connector catalog", this::browseConnectors));
         contents.addView(activity.button("Skills library", this::skills));
         contents.addView(activity.title("Agent team", 18));
@@ -308,6 +311,117 @@ final class IntegrationsScreen {
         contents.addView(activity.button("Import plugin or SKILL.md file", () -> activity.pickExtension()));
     }
 
+    private int codeByteIndex() {
+        for (int i = 0; i < connections.size(); i++) if (connections.get(i).codeByteScoped()) return i;
+        return -1;
+    }
+
+    void codeByteOnGitHub() {
+        if (activity.busy) { activity.toast("Stop the current request first"); return; }
+        int index = codeByteIndex();
+        boolean active = index >= 0 && selectedMcp.contains(connections.get(index).name);
+        boolean imported = activity.projectDirectory(CodeByteRepo.PROJECT).isDirectory();
+        String[] options = {active ? "Manage GitHub connection" : "Connect GitHub read only",
+                imported ? "Open local CodeByte project" : "Import public CodeByte source"};
+        new AlertDialog.Builder(activity).setTitle("CodeByte on GitHub")
+                .setItems(options, (dialog, selected) -> {
+                    if (selected == 0) {
+                        if (active) connectorActions(index);
+                        else configureCodeByte(index);
+                    } else if (imported) activity.switchProject(CodeByteRepo.PROJECT);
+                    else confirmCodeByteImport();
+                }).setNegativeButton("Close", null).show();
+    }
+
+    private void configureCodeByte(int index) {
+        Extensions.Connection existing = index >= 0 ? connections.get(index) : null;
+        if (existing == null && connections.size() >= 16) { activity.toast("Connector limit reached"); return; }
+        if (!selectedMcp.contains(CodeByteRepo.CONNECTOR) && selectedMcp.size() >= 4) {
+            activity.toast("Disable an MCP server before adding GitHub");
+            return;
+        }
+        EditText secret = activity.field(existing == null ? "" : existing.token, "Fine-grained GitHub token");
+        secret.setSingleLine(true);
+        secret.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("Connect GitHub read only")
+                .setMessage("Use a short-lived token scoped to satyamtiwari00/CodeByte with read-only access. "
+                        + "CodeByte keeps it separate from the model. Do not paste it into chat.")
+                .setView(secret).setPositiveButton("Save and enable", null).setNegativeButton("Cancel", null).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            try {
+                String token = secret.getText().toString().trim();
+                if (token.isEmpty()) throw new java.io.IOException("Enter a GitHub token");
+                for (Extensions.Connection other : connections) {
+                    if (other != existing && other.name.equalsIgnoreCase(CodeByteRepo.CONNECTOR))
+                        throw new java.io.IOException("Remove the conflicting connector name first");
+                }
+                Extensions.Connection connection = new Extensions.Connection(
+                        CodeByteRepo.CONNECTOR, "MCP", CodeByteRepo.MCP, token);
+                boolean previouslyActive = selectedMcp.contains(connection.name);
+                if (index < 0) connections.add(connection);
+                else connections.set(index, connection);
+                selectedMcp.add(connection.name);
+                if (!save()) {
+                    if (!previouslyActive) selectedMcp.remove(connection.name);
+                    if (index < 0) connections.remove(connection);
+                    else connections.set(index, existing);
+                    return;
+                }
+                dialog.dismiss();
+                show();
+            } catch (Exception error) {
+                activity.toast(error.getMessage());
+            }
+        });
+    }
+
+    private void confirmCodeByteImport() {
+        new AlertDialog.Builder(activity).setTitle("Import public CodeByte source")
+                .setMessage("Download the current main branch ZIP from GitHub into a new codebyte-source project. "
+                        + "Existing projects are not overwritten. No token is sent.")
+                .setPositiveButton("Download", (dialog, which) -> importCodeByte())
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void importCodeByte() {
+        java.io.File destination = activity.projectDirectory(CodeByteRepo.PROJECT);
+        if (destination.exists()) {
+            activity.switchProject(CodeByteRepo.PROJECT);
+            return;
+        }
+        java.io.File[] projects = activity.projectRoot.listFiles();
+        if (projects != null && projects.length >= activity.MAX_PROJECTS) {
+            activity.toast("Project limit reached");
+            return;
+        }
+        request("Importing CodeByte source", group -> {
+            java.io.File stage = java.nio.file.Files.createTempDirectory(activity.getCacheDir().toPath(),
+                    "codebyte-import-").toFile();
+            boolean success = false;
+            try {
+                ApiTransport.request(ApiTransport.https(CodeByteRepo.ZIP), "GET",
+                        java.util.Collections.emptyMap(), null, group, (input, type, response) -> {
+                            CodeByteRepo.extract(input, stage, group);
+                            return null;
+                        });
+                group.check();
+                success = true;
+                return stage;
+            } finally {
+                if (!success) CodeByteRepo.discard(stage);
+            }
+        }, stage -> {
+            try {
+                java.nio.file.Files.move(stage.toPath(), destination.toPath());
+                activity.switchProject(CodeByteRepo.PROJECT);
+                activity.toast("Source imported. Type /codebyte to draft a review.");
+            } catch (Exception error) {
+                CodeByteRepo.discard(stage);
+                activity.toast("Could not create the project. Existing files were not overwritten.");
+            }
+        });
+    }
+
     private Spinner selector(String[] choices, int selection) {
         Spinner spinner = new Spinner(activity);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(activity, android.R.layout.simple_spinner_item, choices);
@@ -336,16 +450,21 @@ final class IntegrationsScreen {
             });
             labels.add("Browse MCP tools");
             actions.add(() -> browseTools(connection));
-            labels.add("Browse MCP prompts");
-            actions.add(() -> browseMcpContext(connection, true));
-            labels.add("Browse MCP resources");
-            actions.add(() -> browseMcpContext(connection, false));
+            if (!connection.codeByteScoped()) {
+                labels.add("Browse MCP prompts");
+                actions.add(() -> browseMcpContext(connection, true));
+                labels.add("Browse MCP resources");
+                actions.add(() -> browseMcpContext(connection, false));
+            }
         } else {
             labels.add("Send REST request");
             actions.add(() -> restRequest(connection));
         }
         labels.add("Edit connector");
-        actions.add(() -> editConnector(index, null));
+        actions.add(() -> {
+            if (connection.codeByteScoped()) configureCodeByte(index);
+            else editConnector(index, null);
+        });
         labels.add("Remove connector");
         actions.add(() -> {
             selectedMcp.remove(connection.name);
@@ -438,7 +557,11 @@ final class IntegrationsScreen {
         LinearLayout inputs = activity.vertical();
         inputs.addView(activity.caption(Extensions.clip(tool.optString("description"), 1500)));
         inputs.addView(activity.mono(Extensions.clip(tool.optJSONObject("inputSchema").toString(), 3000), 12));
-        EditText argument = activity.field("{}", "Arguments JSON");
+        String initial = "{}";
+        if (connection.codeByteScoped()) {
+            try { initial = CodeByteRepo.example(name).toString(); } catch (Exception ignored) {}
+        }
+        EditText argument = activity.field(initial, "Arguments JSON");
         inputs.addView(argument);
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(inputs);

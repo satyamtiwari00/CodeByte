@@ -38,12 +38,17 @@ final class Extensions {
             this(json.getString("name"), json.getString("kind"), json.getString("url"), json.optString("token"), json.optString("authHeader", "Authorization"));
         }
 
+        boolean codeByteScoped() {
+            return kind.equals("MCP") && name.equals(CodeByteRepo.CONNECTOR)
+                    && url.toString().equals(CodeByteRepo.MCP) && authHeader.equalsIgnoreCase("Authorization");
+        }
+
         JSONObject json() throws Exception {
             return new JSONObject().put("name", name).put("kind", kind).put("url", url.toString()).put("token", token).put("authHeader", authHeader);
         }
 
         McpClient mcp(ApiTransport.RequestGroup group) throws IOException {
-            return new McpClient(url.toString(), authHeader, token, group);
+            return new McpClient(url.toString(), authHeader, token, group, codeByteScoped());
         }
 
         String request(String method, JSONObject data, ApiTransport.RequestGroup group) throws Exception {

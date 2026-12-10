@@ -194,6 +194,7 @@ final class AgentSession {
         if (arguments.toString().length() > 12_000) throw new IOException("MCP arguments exceed the size limit");
         group.check();
         update("Waiting for permission · " + tool.name);
+        if (tool.connector.codeByteScoped()) CodeByteRepo.checkCall(tool.name, arguments);
         if (!app.approveMcp(this, tool.connector, tool.name, arguments)) return "User declined this tool call.";
         group.check();
         update("Calling MCP · " + tool.name);

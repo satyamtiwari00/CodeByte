@@ -122,6 +122,14 @@ grep -Fq 'text="Files"' ui.xml
 grep -Fq 'text="Settings"' ui.xml
 tap_label 'Tools'
 dump_ui 'text="Integrations"'
+tap_label 'CodeByte on GitHub'
+dump_ui 'text="Connect GitHub read only"'
+grep -Fq 'Import public CodeByte source' ui.xml
+tap_label 'Connect GitHub read only'
+dump_ui 'Fine-grained GitHub token'
+grep -Fq 'Save and enable' ui.xml
+tap_label 'Cancel'
+dump_ui 'text="Integrations"'
 dump_ui 'Parallel specialists · 0'
 tap_label 'Parallel specialists · 0'
 dump_ui 'text="10"'

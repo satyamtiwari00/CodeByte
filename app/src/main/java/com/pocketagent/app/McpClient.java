@@ -13,6 +13,7 @@ final class McpClient {
     private final String token;
     private final String authHeader;
     private final ApiTransport.RequestGroup group;
+    private final boolean codeByteScoped;
     private int sequence;
     private String session;
     private String version;
@@ -23,7 +24,13 @@ final class McpClient {
     }
 
     McpClient(String endpoint, String authHeader, String token, ApiTransport.RequestGroup group) throws IOException {
+        this(endpoint, authHeader, token, group, false);
+    }
+
+    McpClient(String endpoint, String authHeader, String token, ApiTransport.RequestGroup group,
+              boolean codeByteScoped) throws IOException {
         this.endpoint = ApiTransport.https(endpoint);
+        this.codeByteScoped = codeByteScoped;
         this.authHeader = CustomAdapter.checkedHeader(authHeader);
         this.token = token;
         this.group = group;
@@ -34,11 +41,11 @@ final class McpClient {
     }
 
     JSONObject prompts() throws Exception {
-        return listing("prompts", "name");
+        return codeByteScoped ? new JSONObject() : listing("prompts", "name");
     }
 
     JSONObject resources() throws Exception {
-        return listing("resources", "uri");
+        return codeByteScoped ? new JSONObject() : listing("resources", "uri");
     }
 
     private JSONObject listing(String kind, String key) throws Exception {
@@ -53,6 +60,7 @@ final class McpClient {
             for (int i = 0; i < entries.length(); i++) {
                 JSONObject item = entries.getJSONObject(i);
                 String id = item.getString(key);
+                if (codeByteScoped && !CodeByteRepo.allowedTool(id)) continue;
                 int maximum = kind.equals("resources") ? 1024 : 128;
                 if (!id.isEmpty() && id.length() <= maximum
                         && (!kind.equals("tools") || item.optJSONObject("inputSchema") != null)) {
@@ -68,16 +76,19 @@ final class McpClient {
     }
 
     JSONObject getPrompt(String name, JSONObject arguments) throws Exception {
+        if (codeByteScoped) throw new IOException("Prompts are disabled for this connector");
         if (version == null) initialise();
         return rpc("prompts/get", new JSONObject().put("name", name).put("arguments", arguments));
     }
 
     JSONObject readResource(String uri) throws Exception {
+        if (codeByteScoped) throw new IOException("Resources are disabled for this connector");
         if (version == null) initialise();
         return rpc("resources/read", new JSONObject().put("uri", uri));
     }
 
     JSONObject call(String name, JSONObject arguments) throws Exception {
+        if (codeByteScoped) CodeByteRepo.checkCall(name, arguments);
         if (version == null) initialise();
         return rpc("tools/call", new JSONObject().put("name", name).put("arguments", arguments));
     }
@@ -122,6 +133,10 @@ final class McpClient {
         headers.put("Content-Type", "application/json");
         headers.put("Accept", "application/json, text/event-stream");
         Extensions.addCredential(headers, authHeader, token);
+        if (codeByteScoped) {
+            headers.put("X-MCP-Readonly", "true");
+            headers.put("X-MCP-Tools", CodeByteRepo.TOOL_HEADER);
+        }
         if (session != null) headers.put("Mcp-Session-Id", session);
         if (version != null) headers.put("MCP-Protocol-Version", version);
         return headers;
