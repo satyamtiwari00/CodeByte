@@ -1,6 +1,0 @@
-<resources>
-    <color name="codebyte_icon_background">#0B0D11</color>
-    <color name="codebyte_mark_color">#6AF5B9</color>
-    <string name="codebyte_mark_path" translatable="false">M179,50 H460 L524,115 V215 H425 V170 H261 L188,242 V399 L261,470 H425 V427 H524 V524 L460,590 H179 L62,474 V165 Z M467,270 H577 V374 H467 Z</string>
-    <item type="id" name="codebyte_header_logo" />
-</resources>
