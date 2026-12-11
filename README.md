@@ -6,7 +6,7 @@
 
 [![Android preview build](https://github.com/satyamtiwari00/CodeByte/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/satyamtiwari00/CodeByte/actions/workflows/build.yml)
 
-[Download Android preview](https://github.com/satyamtiwari00/CodeByte/releases) · [Changelog](CHANGELOG.md) · [Feature audit](docs/compatibility.md) · [Report an issue](https://github.com/satyamtiwari00/CodeByte/issues/new)
+[Download Android preview](https://github.com/satyamtiwari00/CodeByte/releases) · [Changelog](CHANGELOG.md) · [Feature audit](docs/compatibility.md) · [185-point backlog](docs/opencode-185.md) · [Report an issue](https://github.com/satyamtiwari00/CodeByte/issues/new)
 
 ## Install
 
@@ -57,7 +57,7 @@ Open **Settings → Appearance** to choose System, Light, or Dark. CodeByte adap
 
 ### Slash commands
 
-In chat, type `/` to open a searchable command menu. Use `/models`, `/mode`, `/agent`, `/plan`, `/ask`, `/files`, `/tools`, `/settings`, `/projects`, `/attach`, `/sessions`, `/new`, or `/codebyte`. `/new` starts a separate chat without clearing the current one. These are the commands currently implemented; OpenCode command compatibility is not complete.
+In chat, type `/` to open a searchable command menu. Use `/models`, `/mode`, `/agent`, `/plan`, `/ask`, `/files`, `/tools`, `/settings`, `/projects`, `/attach`, `/sessions`, `/new`, `/fork`, `/skills`, `/help`, or `/codebyte`. `/new` starts a separate chat without clearing the current one. `/fork` starts a new local chat with a copy of the current transcript. To fork an older chat, open **Chats**, choose the source, then **Fork chat**. Drafts and attachments are not copied; project files and settings are shared with the source project. These are the commands currently implemented; OpenCode command compatibility is not complete.
 
 ### Choose models
 
