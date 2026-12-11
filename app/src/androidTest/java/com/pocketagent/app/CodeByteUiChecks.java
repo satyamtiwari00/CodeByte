@@ -31,6 +31,7 @@ public final class CodeByteUiChecks extends Instrumentation {
             MainActivity app = (MainActivity) startActivitySync(launch);
             verifyReview(app);
             onUi(() -> verifyPreview(app));
+            verifyModelBinding(app);
             result.putString("stream", "CodeByte UI checks passed");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable error) {
@@ -77,6 +78,65 @@ public final class CodeByteUiChecks extends Instrumentation {
             file.delete();
             backup.delete();
         }
+    }
+
+    private void verifyModelBinding(MainActivity app) throws Throwable {
+        String savedChats = app.sessions.encode();
+        String savedProviders = app.loadSecret("providers");
+        JSONObject alpha = mockProfile("alpha", "Alpha", "https://alpha.invalid/v1", "small");
+        JSONObject beta = mockProfile("beta", "Beta", "https://beta.invalid/v1", "large");
+        try {
+            onUi(() -> {
+                seedProfiles(app, alpha, beta);
+                app.sessions.active().providerProfileId = "";
+                app.home();
+                require("small".equals(app.modelProfile().model), "Default model missing");
+                AlertDialog dialog = app.providers.chooseSavedProfile();
+                require(dialog != null, "Chat model picker missing");
+                android.widget.ListView models = dialog.getListView();
+                require(models.getCount() == 4, "Expected default, two providers and management");
+                // Select Beta through the picker, not through a direct session write.
+                models.performItemClick(models.getChildAt(2), 2, models.getItemIdAtPosition(2));
+            });
+            waitForIdleSync();
+            onUi(() -> {
+                require("beta".equals(app.chatProviderProfileId()), "Pinned provider ID missing");
+                require("https://beta.invalid/v1".equals(app.modelProfile().base), "Chat routed to the wrong endpoint");
+                String original = app.sessions.active().id;
+                app.loadChats();
+                require("beta".equals(app.chatProviderProfileId()), "Pin not persisted to storage");
+                app.newChat();
+                require("small".equals(app.modelProfile().model), "New chat did not use app default");
+                app.changeChat(() -> app.sessions.open(app.sessions.find(original)));
+                seedProfiles(app, alpha);
+                app.home();
+                require(app.modelProfile().base.isEmpty(), "Removed pin silently fell back to another provider");
+                app.prompt.setText("This fixture must not send");
+                app.runAgent();
+                require(!app.busy && app.activeSession == null, "Missing pin started a model request");
+            });
+        } finally {
+            onUi(() -> {
+                app.saveSecret("providers", savedProviders);
+                app.providers = new ProviderSettings(app);
+                app.sessions = ChatSessions.read(savedChats);
+                app.writeChats();
+                app.bindChat();
+                app.home();
+            });
+        }
+    }
+
+    private static JSONObject mockProfile(String id, String name, String url, String model) throws Exception {
+        return new JSONObject().put("id", id).put("name", name).put("url", url).put("model", model)
+                .put("adapter", ModelGateway.ADAPTERS[0]).put("stream", false);
+    }
+
+    private static void seedProfiles(MainActivity app, JSONObject... profiles) throws Exception {
+        JSONArray list = new JSONArray();
+        for (JSONObject profile : profiles) list.put(profile);
+        app.saveSecret("providers", new JSONObject().put("selected", "alpha").put("profiles", list).toString());
+        app.providers = new ProviderSettings(app);
     }
 
     @FunctionalInterface private interface UiCheck { void run() throws Exception; }
