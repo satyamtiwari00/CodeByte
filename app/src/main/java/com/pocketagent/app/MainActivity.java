@@ -128,6 +128,9 @@ public class MainActivity extends Activity {
  void forkChat(ChatSessions.Chat source) {
      changeChat(() -> sessions.fork(source));
  }
+ void forkChatBefore(ChatSessions.Chat source, int messageIndex) {
+     changeChat(() -> sessions.forkBefore(source, messageIndex));
+ }
  interface ChatChange { void run() throws JSONException; }
  void changeChat(ChatChange change) {
      if (busy) { toast("Stop the current request first"); return; }

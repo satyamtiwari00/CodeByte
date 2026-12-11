@@ -141,6 +141,26 @@ tap_label 'Previous chat'
 dump_ui 'text="Open"'
 tap_label 'Open'
 dump_ui 'Legacy migration marker'
+tap_label 'Chats'
+dump_ui 'Previous chat  ✓'
+tap_label 'Previous chat  ✓'
+dump_ui 'text="Fork before a message"'
+tap_label 'Fork before a message'
+dump_ui 'text="1. You: Legacy migration marker"'
+tap_label '1. You: Legacy migration marker'
+dump_ui 'text="Fork chat?"'
+tap_label 'Fork'
+dump_ui 'Fork of Previous chat'
+if grep -Fq 'Legacy migration marker' ui.xml; then
+  echo 'Selected message should not be copied into the fork' >&2
+  exit 1
+fi
+tap_label 'Chats'
+dump_ui 'text="Previous chat"'
+tap_label 'Previous chat'
+dump_ui 'text="Open"'
+tap_label 'Open'
+dump_ui 'Legacy migration marker'
 tap_label 'Chat message'
 adb shell input text '/help'
 hide_ime

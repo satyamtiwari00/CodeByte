@@ -64,7 +64,7 @@ final class SessionPicker {
 
     private void actions(AlertDialog picker, ChatSessions.Chat chat) {
         String[] entries = {chat.archived ? "Restore and open" : "Open", "Rename",
-                chat.archived ? "Restore" : "Archive", "Fork chat", "Delete permanently"};
+                chat.archived ? "Restore" : "Archive", "Fork chat", "Fork before a message", "Delete permanently"};
         new AlertDialog.Builder(app).setTitle(chat.title).setItems(entries, (d, i) -> {
             if (i == 0) apply(picker, () -> {
                 app.sessions.archive(chat, false);
@@ -84,11 +84,37 @@ final class SessionPicker {
                 picker.dismiss();
                 app.forkChat(chat);
             }
+            else if (i == 4) selectForkPoint(picker, chat);
             else new AlertDialog.Builder(app).setTitle("Delete chat permanently?")
                     .setMessage("This removes the messages and draft for “" + chat.title + "”. This cannot be undone.")
                     .setPositiveButton("Delete", (dialog, w) -> apply(picker, () -> app.sessions.remove(chat)))
                     .setNegativeButton("Cancel", null).show();
         }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void selectForkPoint(AlertDialog picker, ChatSessions.Chat chat) {
+        if (chat.messages.length() == 0) {
+            app.toast("This chat has no messages. Use Fork chat to copy it.");
+            return;
+        }
+        String[] messages = new String[chat.messages.length()];
+        for (int i = 0; i < messages.length; i++) {
+            org.json.JSONObject message = chat.messages.optJSONObject(i);
+            String role = message != null && "user".equals(message.optString("role")) ? "You" : "CodeByte";
+            String content = message == null ? "" : message.optString("content");
+            content = Extensions.clip(content, 240).replace('\n', ' ').replace('\r', ' ').trim();
+            messages[i] = (i + 1) + ". " + role + ": " + content;
+        }
+        new AlertDialog.Builder(app).setTitle("Fork before which message?")
+                .setItems(messages, (dialog, index) ->
+                        new AlertDialog.Builder(app).setTitle("Fork chat?")
+                                .setMessage("The selected message and all later messages stay only in the original chat.")
+                                .setPositiveButton("Fork", (confirmation, which) -> {
+                                    picker.dismiss();
+                                    app.forkChatBefore(chat, index);
+                                })
+                                .setNegativeButton("Cancel", null).show())
+                .setNegativeButton("Cancel", null).show();
     }
 
     private void apply(AlertDialog picker, MainActivity.ChatChange change) {

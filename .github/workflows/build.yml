@@ -101,11 +101,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.sha }}
         run: |
-          TAG="v0.14.0-preview-${HEAD_SHA:0:7}"
-          mv dist/app-debug.apk dist/CodeByte-v0.14.0-preview.apk
-          (cd dist && sha256sum CodeByte-v0.14.0-preview.apk > SHA256SUMS.txt)
+          TAG="v0.15.0-preview-${HEAD_SHA:0:7}"
+          mv dist/app-debug.apk dist/CodeByte-v0.15.0-preview.apk
+          (cd dist && sha256sum CodeByte-v0.15.0-preview.apk > SHA256SUMS.txt)
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" dist/CodeByte-v0.14.0-preview.apk dist/SHA256SUMS.txt \
-              --target "$HEAD_SHA" --title "CodeByte v0.14.0 Android Preview" --prerelease \
-              --notes "Review proposed changes as a bounded line diff, or open full current and proposed contents. Review, stale-file checks and backups still apply. JVM tests exercise diff output and fallback decisions. API 35 verifies the review UI, Apply and stale-edit rejection; no live provider or physical device was verified. Debug-signed preview: do not uninstall an earlier build to work around a signature mismatch."
+            gh release create "$TAG" dist/CodeByte-v0.15.0-preview.apk dist/SHA256SUMS.txt \
+              --target "$HEAD_SHA" --title "CodeByte v0.15.0 Android Preview" --prerelease \
+              --notes "Fork a saved transcript before a selected message. The original transcript and files remain unchanged; drafts and attachments are not copied. JVM tests cover transcript copying, persistence and rejection of invalid fork points. No live provider or physical device was verified. Debug-signed preview: do not uninstall an earlier build to work around a signature mismatch."
           fi

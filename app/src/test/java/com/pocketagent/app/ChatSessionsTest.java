@@ -74,6 +74,30 @@ public class ChatSessionsTest {
         assertEquals("Original", savedSource.messages.getJSONObject(0).getString("content"));
     }
 
+    @Test public void forkBeforeKeepsOnlyEarlierMessages() throws Exception {
+        ChatSessions chats = ChatSessions.migrate("[]");
+        ChatSessions.Chat source = chats.active();
+        for (int i = 0; i < 4; i++) source.messages.put(new JSONObject().put("content", "message " + i));
+        ChatSessions.Chat fork = chats.forkBefore(source, 2);
+        assertEquals(2, fork.messages.length());
+        assertEquals("message 1", fork.messages.getJSONObject(1).getString("content"));
+        assertEquals(4, source.messages.length());
+        assertEquals(fork.id, ChatSessions.read(chats.encode()).active().id);
+        assertEquals(0, chats.forkBefore(source, 0).messages.length());
+    }
+
+    @Test public void invalidForkPointLeavesActiveChatUnchanged() throws Exception {
+        ChatSessions chats = ChatSessions.migrate("[]");
+        ChatSessions.Chat source = chats.active();
+        try {
+            chats.forkBefore(source, 1);
+            fail("Should reject an index past the last message");
+        } catch (IllegalArgumentException expected) {
+            assertSame(source, chats.active());
+            assertEquals(1, chats.chats.size());
+        }
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void cannotForkAChatFromAnotherProject() throws Exception {
         ChatSessions project = ChatSessions.migrate("[]");
