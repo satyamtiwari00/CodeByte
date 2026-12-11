@@ -82,13 +82,21 @@ final class ChatSessions {
 
     /** Fork a persisted transcript; unsent drafts and attachments stay with the source. */
     Chat fork(Chat source) throws JSONException {
+        return forkBefore(source, source.messages.length());
+    }
+
+    Chat forkBefore(Chat source, int messageIndex) throws JSONException {
         if (find(source.id) != source) throw new IllegalArgumentException("Unknown source chat");
+        if (messageIndex < 0 || messageIndex > source.messages.length())
+            throw new IllegalArgumentException("Invalid fork point");
+        JSONArray messages = new JSONArray();
+        for (int i = 0; i < messageIndex; i++) messages.put(source.messages.get(i));
         String prefix = "Fork of ";
         int end = Math.min(source.title.length(), 100 - prefix.length());
         if (end > 0 && end < source.title.length()
                 && Character.isHighSurrogate(source.title.charAt(end - 1))) end--;
         Chat copy = new Chat(UUID.randomUUID().toString(), prefix + source.title.substring(0, end),
-                false, "", new JSONArray(source.messages.toString()));
+                false, "", new JSONArray(messages.toString()));
         chats.add(0, copy);
         activeId = copy.id;
         return copy;

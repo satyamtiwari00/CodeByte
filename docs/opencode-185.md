@@ -2,7 +2,7 @@
 
 This is the requested historical checklist, not an official upstream feature count or a claim of Android parity. Some checkpoints overlap. Check current upstream documentation before implementing a checkpoint; terminal/desktop and server-only behavior may need a different Android equivalent. For audited statuses and evidence, see [compatibility.md](compatibility.md).
 
-- **#34 (v0.12):** In-project transcript fork. Leaves the original unchanged; no point-in-time fork, file snapshot or draft/attachment copy.
+- **#34:** In-project transcript fork (v0.12) and fork before a selected message (v0.15). The original stays unchanged; no file snapshot or draft/attachment copy.
 - **#52 (v0.13):** Root `AGENTS.md` is included as model context, with legacy root `SKILL.md` retained. Nested directory overrides are not supported.
 - Untagged checkpoints below are tracking entries, not verification results.
 
