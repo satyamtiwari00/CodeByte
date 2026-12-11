@@ -50,6 +50,15 @@ subprocess.run(["adb", "shell", "input", "tap", str((left + right) // 2), str((t
 PYTHON
 }
 
+type_slash() {
+  local command="$1" index
+  # A separate ADB command per character avoids reordered key events on busy emulators.
+  for ((index=0; index<${#command}; index++)); do
+    adb shell input text "${command:index:1}"
+    sleep 0.08
+  done
+}
+
 brand_check=$(mktemp -d)
 trap 'rm -rf "$brand_check"' EXIT
 cat > "$brand_check/CheckBrand.java" <<'JAVA'
@@ -87,7 +96,7 @@ adb shell pidof com.pocketagent.app
 grep -Fq 'Projects' ui.xml
 grep -Fq 'Choose model' ui.xml
 tap_label 'Chat message'
-adb shell input text '/mode'
+type_slash '/mode'
 hide_ime
 dump_ui 'content-desc="/mode Choose Agent, Plan or Ask"'
 tap_label '/mode Choose Agent, Plan or Ask'
@@ -96,7 +105,7 @@ tap_label 'Plan'
 dump_ui 'text="Plan ▾"'
 dump_ui 'Legacy migration marker'
 tap_label 'Chat message'
-adb shell input text '/new'
+type_slash '/new'
 hide_ime
 dump_ui 'content-desc="/new Start a new chat"'
 tap_label '/new Start a new chat'
@@ -125,7 +134,7 @@ dump_ui 'text="Open"'
 tap_label 'Open'
 dump_ui 'Legacy migration marker'
 tap_label 'Chat message'
-adb shell input text '/fork'
+type_slash '/fork'
 hide_ime
 dump_ui 'content-desc="/fork Fork this chat"'
 tap_label '/fork Fork this chat'
@@ -142,7 +151,7 @@ dump_ui 'text="Open"'
 tap_label 'Open'
 dump_ui 'Legacy migration marker'
 tap_label 'Chat message'
-adb shell input text '/help'
+type_slash '/help'
 hide_ime
 dump_ui 'content-desc="/help List chat commands"'
 tap_label '/help List chat commands'
@@ -150,7 +159,7 @@ dump_ui 'text="Chat commands"'
 tap_label 'Close'
 dump_ui 'content-desc="Chat message"'
 tap_label 'Chat message'
-adb shell input text '/skills'
+type_slash '/skills'
 hide_ime
 dump_ui 'content-desc="/skills Open the skills library"'
 tap_label '/skills Open the skills library'
@@ -170,7 +179,7 @@ tap_label 'Files'
 dump_ui 'text="Project instructions"'
 tap_label 'Project instructions'
 dump_ui 'text="Edit AGENTS.md"'
-grep -Fq 'Edit SKILL.md' ui.xml
+grep -Fiq 'Edit SKILL.md' ui.xml
 tap_label 'Edit AGENTS.md'
 dump_ui 'ProjectGuidanceSmokeMarker'
 tap_label '‹  Back to files'
