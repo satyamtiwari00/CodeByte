@@ -162,6 +162,21 @@ tap_label 'Open navigation'
 dump_ui 'text="Chat"'
 grep -Fq 'text="Files"' ui.xml
 grep -Fq 'text="Settings"' ui.xml
+# Exercise the root instructions editor with app-private workspace data.
+adb shell run-as com.pocketagent.app mkdir -p files/workspace
+printf 'ProjectGuidanceSmokeMarker' | adb shell -T run-as com.pocketagent.app tee files/workspace/AGENTS.md >/dev/null
+dump_ui 'text="Files"'
+tap_label 'Files'
+dump_ui 'text="Project instructions"'
+tap_label 'Project instructions'
+dump_ui 'text="Edit AGENTS.md"'
+grep -Fq 'Edit SKILL.md' ui.xml
+tap_label 'Edit AGENTS.md'
+dump_ui 'ProjectGuidanceSmokeMarker'
+tap_label '‹  Back to files'
+dump_ui 'content-desc="Open navigation"'
+tap_label 'Open navigation'
+dump_ui 'text="Tools"'
 tap_label 'Tools'
 dump_ui 'text="Integrations"'
 tap_label 'CodeByte on GitHub'

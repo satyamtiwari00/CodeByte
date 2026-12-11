@@ -48,12 +48,21 @@ Version 2 packages can register model provider presets, REST or MCP connector pr
 
 Open **Settings → Appearance** to choose System, Light, or Dark. CodeByte adapts Astryx semantic design tokens to the native Android views. Provider browsing and setup use full-screen views.
 
+### Incremental replies
+
+When you turn on streaming for an OpenAI-compatible, Anthropic Messages, or OpenAI Responses profile, chat shows a live preview of the model's structured final summary. Tool arguments and proposed edits remain outside the live preview. If the provider returns plain text, a non-streamed response, or a final response with another field before the summary, chat waits for the full reply. Stopped or failed requests do not save partial answers.
+
 ## Quick start
 
 1. Open **Settings** and select an API format. Enter a base URL, model ID, and API key if your provider requires one.
 2. Open **Projects** to create or switch local workspaces. Under **Files**, import, edit, or search project files, or export a workspace ZIP.
 3. Use **Agent** for proposed changes, **Plan** to discuss an implementation, and **Ask** to inspect or explain a project. Review proposed file changes before applying them.
 4. Open **Tools** to add connectors, enable a plugin, or run parallel agents. The model receives data from the approved session. The app stores model and connector credentials in app-private storage encrypted with Android Keystore.
+
+### Project instructions
+
+Open **Files → Project instructions → Edit AGENTS.md** to add conventions for the active workspace.
+CodeByte sends up to 4,000 characters from each of the workspace-root `AGENTS.md` and legacy `SKILL.md` files to the selected model as project context. Any parallel coding specialists in the same session also receive that guidance through the selected model provider. Root `AGENTS.md` takes precedence over conflicting conventions in `SKILL.md`, subject to the user's request and app rules. Nested guides do not have automatic per-folder precedence. Don't put API keys or other private data in these files. Guidance cannot approve connectors, bypass file review, or grant permissions.
 
 ### Slash commands
 
