@@ -98,6 +98,22 @@ public class ChatSessionsTest {
         }
     }
 
+    @Test public void chatModelPinsSurviveRestartAndForkButDoNotLeakToNewChats() throws Exception {
+        ChatSessions sessions = ChatSessions.migrate("[]");
+        ChatSessions.Chat source = sessions.active();
+        assertEquals("", source.providerProfileId);
+        source.providerProfileId = "provider-a";
+        ChatSessions.Chat second = sessions.create();
+        assertEquals("", second.providerProfileId);
+        second.providerProfileId = "provider-b";
+        ChatSessions loaded = ChatSessions.read(sessions.encode());
+        assertEquals("provider-b", loaded.active().providerProfileId);
+        ChatSessions.Chat fork = loaded.fork(loaded.find(source.id));
+        assertEquals("provider-a", fork.providerProfileId);
+        fork.providerProfileId = "";
+        assertEquals("provider-a", loaded.find(source.id).providerProfileId);
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void cannotForkAChatFromAnotherProject() throws Exception {
         ChatSessions project = ChatSessions.migrate("[]");

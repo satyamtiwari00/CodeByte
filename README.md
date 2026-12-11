@@ -70,6 +70,8 @@ In chat, type `/` to open a searchable command menu. Use `/models`, `/mode`, `/a
 
 ### Choose models
 
+Use **Choose model** or `/models` in a chat to pin a saved provider profile to that chat, or return to **Use app default**. A new chat starts with the app default; a fork keeps the source chat’s selection. If a pinned profile is removed, CodeByte does not send that chat to another provider until you choose one. Manage the app default under Settings.
+
 In Settings, choose a provider preset (such as OpenRouter or NVIDIA NIM), enter your API key, then tap **Browse available models** to search models returned by that provider. Select one and tap **Save and use**. Use **Choose model** on the chat screen to switch among saved profiles. Add another profile to keep a different model ready.
 
 For FreeLLMAPI or another compatible service, choose **Add custom provider**, select OpenAI-compatible, and enter that service's HTTPS API base URL and any required key. Model discovery uses the provider's `/models` endpoint; if it does not expose a compatible catalog, enter a model ID manually. Model access, modality, free tiers, and pricing depend on the service and account.

@@ -301,8 +301,12 @@ public class MainActivity extends Activity {
     top.addView(button("Chats", this::showSessions));
     body.addView(top);
     if (sessions != null) body.addView(caption(sessions.active().title));
-    String model = modelProfile().model;
-    status = caption(busy ? "Working…" : model.isEmpty() ? "Choose a model in Settings" : model);
+    ModelGateway.Profile profile = modelProfile();
+    String pinned = chatProviderProfileId();
+    String activeLabel = providers.profileLabel(pinned);
+    status = caption(busy ? "Working…" : profile.model.isEmpty()
+            ? (pinned.isEmpty() ? "Choose a model in Settings" : "Saved chat model unavailable")
+            : activeLabel + " · " + profile.model + (pinned.isEmpty() ? " (app default)" : ""));
     status.setSingleLine(true);
     status.setEllipsize(android.text.TextUtils.TruncateAt.END);
     body.addView(status);
@@ -508,8 +512,11 @@ public class MainActivity extends Activity {
     }
     super.onBackPressed();
  }
+ String chatProviderProfileId() {
+    return sessions == null ? "" : sessions.active().providerProfileId;
+ }
  ModelGateway.Profile modelProfile() {
-    return providers.active();
+    return providers.forChat(chatProviderProfileId());
  }
  void pickExtension() {
     Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -592,7 +599,8 @@ public class MainActivity extends Activity {
     if (question.isEmpty()) return;
     ModelGateway.Profile profile = modelProfile();
     if (profile.base.isEmpty() || profile.model.isEmpty()) {
-        toast("Configure an API endpoint and model in Settings");
+        toast(chatProviderProfileId().isEmpty() ? "Configure an API endpoint and model in Settings"
+                : "That chat model is unavailable. Choose a model for this chat.");
         return;
     }
     String message = "Send your prompt, recent history and up to 40,000 characters of project context "

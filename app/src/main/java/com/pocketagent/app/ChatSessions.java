@@ -16,6 +16,7 @@ final class ChatSessions {
         String title;
         boolean archived;
         String draft;
+        String providerProfileId = "";
         final JSONArray messages;
 
         Chat(String id, String title, boolean archived, String draft, JSONArray messages) {
@@ -49,8 +50,10 @@ final class ChatSessions {
             JSONObject row = rows.getJSONObject(i);
             String id = row.getString("id");
             if (result.find(id) != null) throw new JSONException("Duplicate chat ID");
-            result.chats.add(new Chat(id, row.getString("title"), row.getBoolean("archived"),
-                    row.getString("draft"), row.getJSONArray("messages")));
+            Chat chat = new Chat(id, row.getString("title"), row.getBoolean("archived"),
+                    row.getString("draft"), row.getJSONArray("messages"));
+            if (!row.isNull("providerProfileId")) chat.providerProfileId = row.getString("providerProfileId");
+            result.chats.add(chat);
         }
         result.activeId = data.getString("active");
         if (result.active() == null || result.active().archived) throw new JSONException("Invalid active chat");
@@ -61,7 +64,8 @@ final class ChatSessions {
         JSONArray rows = new JSONArray();
         for (Chat chat : chats) {
             rows.put(new JSONObject().put("id", chat.id).put("title", chat.title)
-                    .put("archived", chat.archived).put("draft", chat.draft).put("messages", chat.messages));
+                    .put("archived", chat.archived).put("draft", chat.draft).put("messages", chat.messages)
+                    .put("providerProfileId", chat.providerProfileId));
         }
         return new JSONObject().put("version", 1).put("active", activeId).put("chats", rows).toString();
     }
@@ -97,6 +101,7 @@ final class ChatSessions {
                 && Character.isHighSurrogate(source.title.charAt(end - 1))) end--;
         Chat copy = new Chat(UUID.randomUUID().toString(), prefix + source.title.substring(0, end),
                 false, "", new JSONArray(messages.toString()));
+        copy.providerProfileId = source.providerProfileId;
         chats.add(0, copy);
         activeId = copy.id;
         return copy;

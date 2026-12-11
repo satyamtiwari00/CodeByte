@@ -55,17 +55,25 @@ final class ProviderSettings {
                 .put("profiles", new JSONArray(profiles)).toString());
     }
 
-    ModelGateway.Profile active() {
+    private JSONObject findProfile(String id) {
         for (JSONObject item : profiles) {
-            if (item.optString("id").equals(selected)) {
-                try {
-                    return profile(item);
-                } catch (Exception ignored) {
-                    break;
-                }
-            }
+            if (item.optString("id").equals(id)) return item;
+        }
+        return null;
+    }
+
+    // An explicitly pinned ID never falls back to another endpoint if it disappears.
+    ModelGateway.Profile forChat(String pinnedId) {
+        JSONObject item = findProfile(pinnedId.isEmpty() ? selected : pinnedId);
+        if (item != null) {
+            try { return profile(item); } catch (Exception ignored) {}
         }
         return new ModelGateway.Profile(0, "", "", "", false);
+    }
+
+    String profileLabel(String pinnedId) {
+        JSONObject item = findProfile(pinnedId.isEmpty() ? selected : pinnedId);
+        return item == null ? "" : item.optString("name");
     }
 
     private static ModelGateway.Profile profile(JSONObject item) throws Exception {
@@ -178,25 +186,32 @@ final class ProviderSettings {
         filter.run();
     }
 
-    void chooseSavedProfile() {
-        if (app.busy) { app.toast("Stop the current request before switching models"); return; }
-        if (profiles.isEmpty()) { show(); return; }
-        String[] labels = new String[profiles.size() + 1];
-        for (int i = 0; i < profiles.size(); i++) {
-            JSONObject item = profiles.get(i);
-            labels[i] = item.optString("name") + " · " + item.optString("model")
-                    + (item.optString("id").equals(selected) ? " ✓" : "");
+    AlertDialog chooseSavedProfile() {
+        if (app.busy) { app.toast("Stop the current request before switching models"); return null; }
+        if (app.sessions == null) { app.toast("Saved chats are unavailable"); return null; }
+        String pinned = app.chatProviderProfileId();
+        if (profiles.isEmpty() && pinned.isEmpty()) { show(); return null; }
+        ArrayList<String> ids = new ArrayList<>();
+        ArrayList<String> labels = new ArrayList<>();
+        ids.add("");
+        String currentDefault = profileLabel("");
+        labels.add("Use app default" + (currentDefault.isEmpty() ? "" : " · " + currentDefault)
+                + (pinned.isEmpty() ? " ✓" : ""));
+        for (JSONObject item : profiles) {
+            String id = item.optString("id");
+            if (id.isEmpty()) continue;
+            ids.add(id);
+            labels.add(item.optString("name") + " · " + item.optString("model")
+                    + (id.equals(pinned) ? " ✓" : ""));
         }
-        labels[profiles.size()] = "Manage providers and models";
-        new AlertDialog.Builder(app).setTitle("Choose a model")
-                .setItems(labels, (dialog, which) -> {
-                    if (which == profiles.size()) { show(); return; }
-                    String previous = selected;
-                    try {
-                        selected = profiles.get(which).getString("id");
-                        save();
-                        app.home();
-                    } catch (Exception error) { selected = previous; app.toast("Could not switch models"); }
+        labels.add("Manage providers and defaults");
+        String chatId = app.sessions.active().id;
+        return new AlertDialog.Builder(app).setTitle("Choose a model for this chat")
+                .setItems(labels.toArray(new String[0]), (dialog, which) -> {
+                    if (which == ids.size()) { show(); return; }
+                    if (app.sessions == null || !chatId.equals(app.sessions.active().id)) return;
+                    String id = ids.get(which);
+                    app.changeChat(() -> app.sessions.active().providerProfileId = id);
                 }).setNegativeButton("Cancel", null).show();
     }
 
@@ -234,7 +249,7 @@ final class ProviderSettings {
 
     private void profileActions(JSONObject item) {
         new AlertDialog.Builder(app).setTitle(item.optString("name"))
-                .setItems(new String[]{"Use this provider", "Edit profile", "Test connection", "Remove profile"},
+                .setItems(new String[]{"Set as app default", "Edit profile", "Test connection", "Remove profile"},
                         (dialog, which) -> {
                             if (which == 1) {
                                 edit(item, item);
@@ -244,17 +259,19 @@ final class ProviderSettings {
                                 test(item);
                                 return;
                             }
+                            String oldSelection = selected;
+                            int oldIndex = profiles.indexOf(item);
                             try {
                                 if (which == 0) selected = item.getString("id");
                                 else {
                                     profiles.remove(item);
-                                    if (selected.equals(item.optString("id"))) {
-                                        selected = profiles.isEmpty() ? "" : profiles.get(0).optString("id");
-                                    }
+                                    if (selected.equals(item.optString("id"))) selected = "";
                                 }
                                 save();
                                 show();
                             } catch (Exception error) {
+                                selected = oldSelection;
+                                if (oldIndex >= 0 && !profiles.contains(item)) profiles.add(oldIndex, item);
                                 app.toast("Could not update saved providers");
                             }
                         }).show();
@@ -367,7 +384,8 @@ final class ProviderSettings {
                 if (existing == null) profiles.add(item);
                 else profiles.set(slot, item);
                 try {
-                    selected = item.getString("id");
+                    if (selected.isEmpty() && existing == null && profiles.size() == 1)
+                        selected = item.getString("id");
                     save();
                 } catch (Exception error) {
                     selected = prior;
