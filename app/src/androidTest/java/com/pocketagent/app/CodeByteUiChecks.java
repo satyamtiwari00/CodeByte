@@ -51,6 +51,7 @@ public final class CodeByteUiChecks extends Instrumentation {
                 AlertDialog dialog = app.review(edits, 0);
                 require(dialog != null, "Review dialog absent");
                 View tree = dialog.getWindow().getDecorView();
+                require(findText(tree, "Approve edit: " + path) != null, "Review did not use a relative path");
                 require(findText(tree, "− Before\n+ After") != null, "Compact diff is not visible");
                 TextView toggle = findText(tree, "Show full contents");
                 require(toggle != null, "Full-content toggle missing");
@@ -58,9 +59,9 @@ public final class CodeByteUiChecks extends Instrumentation {
                 require(findText(tree, "CURRENT FILE\nKeep\nBefore") != null, "Full contents unavailable");
                 dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
             });
-            // The dialog posts its button listener; the next UI phase runs after it.
+            waitForIdleSync();
             onUi(() -> {
-                require("Keep\nAfter\n".equals(app.read(file)), "Apply did not write the exact proposal");
+                require("Keep\nAfter\n".equals(app.read(file)), "Apply did not write the exact proposal (backup present: " + backup.exists() + ")");
                 require("Keep\nBefore\n".equals(app.read(backup)), "Original backup missing");
                 JSONArray stale = new JSONArray().put(new JSONObject().put("path", path).put("content", "Stale"));
                 AlertDialog dialog = app.review(stale, 0);

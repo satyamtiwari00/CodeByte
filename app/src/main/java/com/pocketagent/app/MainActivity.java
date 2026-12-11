@@ -722,8 +722,10 @@ public class MainActivity extends Activity {
     if (index >= edits.length() || index >= 20) return null;
     try {
         JSONObject item = edits.getJSONObject(index);
-        File file = safe(item.getString("path"));
-        String path = rel(file);
+        String requestedPath = item.getString("path");
+        File file = safe(requestedPath);
+        // Android may expose the app directory through more than one path alias.
+        String path = workspace.getCanonicalFile().toPath().relativize(file.toPath()).toString();
         String proposed = item.getString("content");
         if (proposed.getBytes(StandardCharsets.UTF_8).length > 250_000)
             throw new IOException("Edit exceeds size limit");
@@ -754,7 +756,7 @@ public class MainActivity extends Activity {
         return new AlertDialog.Builder(this).setTitle("Approve edit: " + path).setView(panel)
                 .setPositiveButton("Apply", (dialog, which) -> {
                     try {
-                        if (!safe(path).equals(file) || file.exists() != existed
+                        if (!safe(requestedPath).equals(file) || file.exists() != existed
                                 || (existed && !read(file).equals(before))) {
                             throw new IOException("File changed after review. Ask for a fresh edit.");
                         }
