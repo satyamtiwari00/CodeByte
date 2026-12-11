@@ -1,6 +1,6 @@
 plugins { id 'com.android.application' }
 android { namespace 'com.pocketagent.app'; compileSdk 35
- defaultConfig { applicationId 'com.pocketagent.app'; minSdk 26; targetSdk 35; versionCode 15; versionName '0.13.0' }
+ defaultConfig { applicationId 'com.pocketagent.app'; minSdk 26; targetSdk 35; versionCode 16; versionName '0.14.0'; testInstrumentationRunner 'com.pocketagent.app.CodeByteUiChecks' }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 

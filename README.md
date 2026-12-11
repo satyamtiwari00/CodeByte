@@ -31,7 +31,7 @@ Open **Chats** or type `/sessions`. Search by title or message text, then select
 | Feature | How it works |
 | --- | --- |
 | Local projects | Import, edit, and search files. Keep separate local conversations per project and export the workspace as ZIP. |
-| AI-assisted changes | Use Agent, Plan, or Ask. Review each proposed file replacement before applying it. |
+| AI-assisted changes | Use Agent, Plan, or Ask. Review a compact line diff or switch to the full before/after text before applying a replacement. |
 | Parallel agents | Run up to ten read-only specialists, then let the coordinator combine their findings. |
 | Connectors and plugins | Browse MCP tools, make HTTPS REST requests, and add specialist roles through JSON manifests. |
 | Model providers | Configure an OpenAI-compatible, Anthropic Messages, or Gemini endpoint with your own model ID and credentials. |

@@ -715,6 +715,66 @@ public class MainActivity extends Activity {
     home();
     if (requestAllowsEdits && edits != null && edits.length() > 0) review(edits, 0);
  }
- void review(JSONArray a,int i){if(i>=a.length()||i>=20)return;try{JSONObject item=a.getJSONObject(i);File f=safe(item.getString("path"));String content=item.getString("content");if(content.length()>250000)throw new IOException("Edit exceeds size limit");ScrollView sc=new ScrollView(this);boolean existed=f.exists();String before=existed?read(f):"";TextView t=mono((existed?"CURRENT FILE":"NEW FILE")+"\n"+before+"\n\nPROPOSED FULL CONTENT\n"+content,13);t.setTextColor(fg);sc.setBackgroundColor(bg);t.setTextIsSelectable(true);sc.addView(t);new AlertDialog.Builder(this).setTitle("Approve edit: "+rel(f)).setView(sc).setPositiveButton("Apply",(d,w)->{try{if(f.exists()!=existed||(existed&&!read(f).equals(before)))throw new IOException("File changed after review. Ask for a fresh edit.");if(existed){File backup=new File(getFilesDir(),"edit-backups/"+projectId+"/"+rel(f));backup.getParentFile().mkdirs();Files.copy(f.toPath(),backup.toPath(),StandardCopyOption.REPLACE_EXISTING);}write(f,content);toast("Saved "+rel(f));}catch(Exception e){toast(e.getMessage());}review(a,i+1);}).setNegativeButton("Skip",(d,w)->review(a,i+1)).setNeutralButton("Stop",null).show();}catch(Exception e){toast("Invalid edit skipped");review(a,i+1);}}
+ AlertDialog review(JSONArray edits, int index) {
+    if (index >= edits.length() || index >= 20) return null;
+    try {
+        JSONObject item = edits.getJSONObject(index);
+        String requestedPath = item.getString("path");
+        File file = safe(requestedPath);
+        // Android may expose the app directory through more than one path alias.
+        String path = workspace.getCanonicalFile().toPath().relativize(file.toPath()).toString();
+        String proposed = item.getString("content");
+        if (proposed.getBytes(StandardCharsets.UTF_8).length > 250_000)
+            throw new IOException("Edit exceeds size limit");
+        boolean existed = file.exists();
+        String before = existed ? read(file) : "";
+        String difference = EditDiff.preview(before, proposed);
+
+        LinearLayout panel = vertical();
+        ScrollView scroll = new ScrollView(this);
+        TextView preview = mono("", 13);
+        preview.setTextIsSelectable(true);
+        scroll.addView(preview);
+        Button toggle = button("Show full contents", () -> {});
+        if (difference != null) panel.addView(toggle);
+        int available = getResources().getDisplayMetrics().heightPixels;
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, Math.min(dp(390), available / 2)));
+        String full = (difference == null ? "Diff preview unavailable for a large change. Showing full contents.\n\n" : "")
+                + (existed ? "CURRENT FILE" : "NEW FILE") + "\n" + before
+                + "\n\nPROPOSED FULL CONTENT\n" + proposed;
+        preview.setText(difference == null ? full : difference);
+        toggle.setOnClickListener(v -> {
+            boolean showFull = preview.getText().toString().equals(difference);
+            preview.setText(showFull ? full : difference);
+            toggle.setText(showFull ? "Show diff" : "Show full contents");
+            scroll.scrollTo(0, 0);
+        });
+
+        return new AlertDialog.Builder(this).setTitle("Approve edit: " + path).setView(panel)
+                .setPositiveButton("Apply", (dialog, which) -> {
+                    try {
+                        if (!safe(requestedPath).equals(file) || file.exists() != existed
+                                || (existed && !read(file).equals(before))) {
+                            throw new IOException("File changed after review. Ask for a fresh edit.");
+                        }
+                        if (existed) {
+                            File backup = new File(getFilesDir(), "edit-backups/" + projectId + "/" + path);
+                            backup.getParentFile().mkdirs();
+                            Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                        }
+                        write(file, proposed);
+                        toast("Saved " + path);
+                    } catch (Exception error) {
+                        toast(error.getMessage());
+                    }
+                    review(edits, index + 1);
+                })
+                .setNegativeButton("Skip", (dialog, which) -> review(edits, index + 1))
+                .setNeutralButton("Stop", null).show();
+    } catch (Exception error) {
+        toast("Edit skipped: " + error.getMessage());
+        return review(edits, index + 1);
+    }
+ }
  void toast(String s){Toast.makeText(this,s==null?"Error":s,Toast.LENGTH_LONG).show();}
 }
