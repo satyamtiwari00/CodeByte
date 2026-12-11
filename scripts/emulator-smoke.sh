@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'printf "Android smoke check failed at line %s: %s\\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
 
 adb install dist/app-debug.apk
 # Seed the exact legacy on-disk format before the upgraded app first opens.
