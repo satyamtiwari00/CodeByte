@@ -1,0 +1,64 @@
+name: Sync published release notes
+on:
+  push:
+    branches: [main]
+    paths:
+      - CHANGELOG.md
+      - .github/workflows/publish-preview.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: codebyte-release-notes
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Apply changelog entries to existing previews
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import re
+          import subprocess
+
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          sections = re.split(r"^## ([^\n]+)$", changelog, flags=re.MULTILINE)
+          entries = {
+              heading: body.strip()
+              for heading, body in zip(sections[1::2], sections[2::2])
+              if re.fullmatch(r"v[0-9]+(?:\.[0-9]+)+-preview(?:-[0-9a-f]+)?", heading)
+          }
+          if not entries or any(not notes for notes in entries.values()):
+              raise SystemExit("No complete preview entries found in CHANGELOG.md")
+
+          for tag, notes in entries.items():
+              result = subprocess.check_output(
+                  ["gh", "release", "view", tag, "--json", "url,body,isDraft,isPrerelease"],
+                  text=True,
+                  encoding="utf-8",
+              )
+              release = json.loads(result)
+              if release["isDraft"] or not release["isPrerelease"]:
+                  raise SystemExit(f"{tag} must be a published prerelease")
+              if release["body"].strip() == notes:
+                  print(f"{tag} notes are already current", flush=True)
+                  continue
+              subprocess.run(
+                  ["gh", "release", "edit", tag, "--notes-file", "-"],
+                  input=notes + "\n",
+                  text=True,
+                  encoding="utf-8",
+                  check=True,
+              )
+              print(f"Updated {release['url']}", flush=True)
+          PY

@@ -1,0 +1,14 @@
+<resources>
+    <style name="CodeByteDark" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#C4EFBD</item>
+        <item name="android:windowBackground">#131714</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="CodeByteLight" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#235D41</item>
+        <item name="android:windowBackground">#F7F8F4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>
