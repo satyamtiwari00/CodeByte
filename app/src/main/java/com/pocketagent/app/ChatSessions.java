@@ -80,6 +80,20 @@ final class ChatSessions {
         return chat;
     }
 
+    /** Fork a persisted transcript; unsent drafts and attachments stay with the source. */
+    Chat fork(Chat source) throws JSONException {
+        if (find(source.id) != source) throw new IllegalArgumentException("Unknown source chat");
+        String prefix = "Fork of ";
+        int end = Math.min(source.title.length(), 100 - prefix.length());
+        if (end > 0 && end < source.title.length()
+                && Character.isHighSurrogate(source.title.charAt(end - 1))) end--;
+        Chat copy = new Chat(UUID.randomUUID().toString(), prefix + source.title.substring(0, end),
+                false, "", new JSONArray(source.messages.toString()));
+        chats.add(0, copy);
+        activeId = copy.id;
+        return copy;
+    }
+
     void open(Chat chat) {
         if (!chat.archived) activeId = chat.id;
     }

@@ -125,7 +125,11 @@ public class MainActivity extends Activity {
      if (sessions == null) { toast("Saved chats are unavailable"); return; }
      new SessionPicker(this).show();
  }
- void changeChat(Runnable change) {
+ void forkChat(ChatSessions.Chat source) {
+     changeChat(() -> sessions.fork(source));
+ }
+ interface ChatChange { void run() throws JSONException; }
+ void changeChat(ChatChange change) {
      if (busy) { toast("Stop the current request first"); return; }
      if (sessions == null) { toast("Saved chats are unavailable"); return; }
      String snapshot = null;
@@ -421,7 +425,9 @@ public class MainActivity extends Activity {
         {"/files", "Open project files"}, {"/tools", "Open connectors and skills"},
         {"/settings", "Open settings"}, {"/projects", "Switch projects"},
         {"/attach", "Attach a file"}, {"/new", "Start a new chat"},
-         {"/sessions", "Open saved chats"}, {"/codebyte", "Draft a local CodeByte improvement"}
+         {"/sessions", "Open saved chats"}, {"/fork", "Fork this chat"},
+         {"/skills", "Open the skills library"}, {"/help", "List chat commands"},
+         {"/codebyte", "Draft a local CodeByte improvement"}
  };
  void runSlash(String command, Button modeButton) {
     if (busy) { toast("Stop the running task before using commands"); return; }
@@ -443,6 +449,19 @@ public class MainActivity extends Activity {
             startActivityForResult(picker, ATTACH_CHAT); break;
         case "/new": newChat(); break;
         case "/sessions": showSessions(); break;
+        case "/fork":
+            if (sessions == null) toast("Saved chats are unavailable");
+            else forkChat(sessions.active());
+            break;
+        case "/skills": integrations.skills(); break;
+        case "/help":
+            String[] commands = new String[SLASH_COMMANDS.length];
+            for (int i = 0; i < commands.length; i++)
+                commands[i] = SLASH_COMMANDS[i][0] + "  ·  " + SLASH_COMMANDS[i][1];
+            new AlertDialog.Builder(this).setTitle("Chat commands").setItems(commands,
+                    (dialog, selected) -> runSlash(SLASH_COMMANDS[selected][0], modeButton))
+                    .setNegativeButton("Close", null).show();
+            break;
         case "/codebyte":
             if (!projectId.equals(CodeByteRepo.PROJECT)) { integrations.codeByteOnGitHub(); break; }
             mode = "Agent";

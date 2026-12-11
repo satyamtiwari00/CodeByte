@@ -49,6 +49,37 @@ public class ChatSessionsTest {
         assertNotNull(reloaded.active());
     }
 
+    @Test public void forkCopiesTranscriptWithoutSharingMessagesOrDraft() throws Exception {
+        ChatSessions chats = ChatSessions.migrate("[]");
+        ChatSessions.Chat source = chats.active();
+        source.title = "Roadmap";
+        source.draft = "private unfinished draft";
+        source.messages.put(new JSONObject().put("role", "user").put("content", "Original"));
+        chats.archive(source, true);
+        ChatSessions.Chat fork = chats.fork(source);
+        assertNotEquals(source.id, fork.id);
+        assertEquals("Fork of Roadmap", fork.title);
+        assertFalse(fork.archived);
+        assertEquals("", fork.draft);
+        assertEquals(source.messages.toString(), fork.messages.toString());
+        fork.messages.getJSONObject(0).put("content", "Changed in fork");
+        fork.messages.put(new JSONObject().put("role", "assistant").put("content", "Fork reply"));
+        ChatSessions reloaded = ChatSessions.read(chats.encode());
+        assertEquals(fork.id, reloaded.active().id);
+        assertEquals(2, reloaded.active().messages.length());
+        ChatSessions.Chat savedSource = reloaded.find(source.id);
+        assertTrue(savedSource.archived);
+        assertEquals("private unfinished draft", savedSource.draft);
+        assertEquals(1, savedSource.messages.length());
+        assertEquals("Original", savedSource.messages.getJSONObject(0).getString("content"));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void cannotForkAChatFromAnotherProject() throws Exception {
+        ChatSessions project = ChatSessions.migrate("[]");
+        project.fork(ChatSessions.migrate("[]").active());
+    }
+
     @Test(expected = JSONException.class) public void invalidActiveSessionDoesNotSilentlyResetData() throws Exception {
         ChatSessions.read("{\"version\":1,\"active\":\"missing\",\"chats\":[]}");
     }

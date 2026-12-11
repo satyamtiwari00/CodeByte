@@ -64,7 +64,7 @@ final class SessionPicker {
 
     private void actions(AlertDialog picker, ChatSessions.Chat chat) {
         String[] entries = {chat.archived ? "Restore and open" : "Open", "Rename",
-                chat.archived ? "Restore" : "Archive", "Delete permanently"};
+                chat.archived ? "Restore" : "Archive", "Fork chat", "Delete permanently"};
         new AlertDialog.Builder(app).setTitle(chat.title).setItems(entries, (d, i) -> {
             if (i == 0) apply(picker, () -> {
                 app.sessions.archive(chat, false);
@@ -80,6 +80,10 @@ final class SessionPicker {
                             else apply(picker, () -> chat.title = title);
                         }).setNegativeButton("Cancel", null).show();
             } else if (i == 2) apply(picker, () -> app.sessions.archive(chat, !chat.archived));
+            else if (i == 3) {
+                picker.dismiss();
+                app.forkChat(chat);
+            }
             else new AlertDialog.Builder(app).setTitle("Delete chat permanently?")
                     .setMessage("This removes the messages and draft for “" + chat.title + "”. This cannot be undone.")
                     .setPositiveButton("Delete", (dialog, w) -> apply(picker, () -> app.sessions.remove(chat)))
@@ -87,7 +91,7 @@ final class SessionPicker {
         }).setNegativeButton("Cancel", null).show();
     }
 
-    private void apply(AlertDialog picker, Runnable change) {
+    private void apply(AlertDialog picker, MainActivity.ChatChange change) {
         picker.dismiss();
         app.changeChat(change);
     }

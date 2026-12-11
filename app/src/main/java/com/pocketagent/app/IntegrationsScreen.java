@@ -816,7 +816,7 @@ final class IntegrationsScreen {
                 }).setNegativeButton("Cancel", null).show();
     }
 
-    private void skills() {
+    void skills() {
         List<String> labels = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
         for (JSONObject plugin : packages()) {

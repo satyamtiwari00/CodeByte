@@ -93,11 +93,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.sha }}
         run: |
-          TAG="v0.11.0-preview-${HEAD_SHA:0:7}"
-          mv dist/app-debug.apk dist/CodeByte-v0.11.0-preview.apk
-          (cd dist && sha256sum CodeByte-v0.11.0-preview.apk > SHA256SUMS.txt)
+          TAG="v0.12.0-preview-${HEAD_SHA:0:7}"
+          mv dist/app-debug.apk dist/CodeByte-v0.12.0-preview.apk
+          (cd dist && sha256sum CodeByte-v0.12.0-preview.apk > SHA256SUMS.txt)
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" dist/CodeByte-v0.11.0-preview.apk dist/SHA256SUMS.txt \
-              --target "$HEAD_SHA" --title "CodeByte v0.11.0 Android Preview" --prerelease \
-              --notes "Adds a CodeByte-scoped read-only GitHub MCP setup, a token-free public source import into a local project, and /codebyte to draft local changes for review. No automatic push, APK update or build on Android. JVM, APK and Android API 35 smoke gates passed; live GitHub-token and phone tests remain unverified. Debug-signed preview: do not uninstall an older build to work around signature mismatch."
+            gh release create "$TAG" dist/CodeByte-v0.12.0-preview.apk dist/SHA256SUMS.txt \
+              --target "$HEAD_SHA" --title "CodeByte v0.12.0 Android Preview" --prerelease \
+              --notes "Fork a local chat with /fork or from Chats while preserving the original transcript. Adds /skills and /help. Forks share project files and do not copy unsent drafts or attachments. The release gates include JVM tests, APK build and Android API 35 smoke tests. Physical phone and live provider tests are not covered. Debug-signed preview: do not uninstall an older build to work around signature mismatch."
           fi
