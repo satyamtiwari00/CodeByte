@@ -2,7 +2,7 @@ package com.pocketagent.app;
 import android.app.*;import android.os.*;import android.content.*;import android.view.*;import android.widget.*;import android.webkit.*;import android.security.keystore.*;
 import org.json.*;import java.io.*;import java.net.*;import java.nio.charset.StandardCharsets;import java.nio.file.*;import java.util.*;import javax.crypto.*;import javax.crypto.spec.GCMParameterSpec;import java.security.KeyStore;
 public class MainActivity extends Activity {
- LinearLayout root,body; EditText prompt; TextView output; Button send; File workspace; JSONArray history=new JSONArray(); volatile boolean busy=false; final int PICK=12,EXPORT=13; File exporting;
+ LinearLayout root,body; EditText prompt; TextView output, streamPreview; String liveSummary = ""; Button send; File workspace; JSONArray history=new JSONArray(); volatile boolean busy=false; final int PICK=12,EXPORT=13; File exporting;
  int bg, fg, muted, surface, line, accent;
  AstryxTokens palette;
  String appearance = "System";
@@ -331,6 +331,9 @@ public class MainActivity extends Activity {
     output = text("", 15);
     output.setTextIsSelectable(true);
     content.addView(output);
+    streamPreview = text("", 15);
+    content.addView(streamPreview);
+    renderStreamPreview();
     chatScroll.addView(content);
     body.addView(chatScroll, new LinearLayout.LayoutParams(-1, 0, 1));
     gap(body, 8);
@@ -474,6 +477,21 @@ public class MainActivity extends Activity {
             break;
     }
  }
+ void showStreamPreview(String summary) {
+    liveSummary = summary;
+    if (!page.equals("Agent") || streamPreview == null || !busy) return;
+    boolean atBottom = !chatScroll.canScrollVertically(1);
+    renderStreamPreview();
+    ScrollView scroller = chatScroll;
+    if (atBottom) scroller.post(() -> {
+        if (page.equals("Agent") && busy && chatScroll == scroller)
+            scroller.scrollTo(0, scroller.getChildAt(0).getHeight());
+    });
+ }
+ void renderStreamPreview() {
+    streamPreview.setText(liveSummary.isEmpty() ? "" : "CODEBYTE · Receiving…\n" + liveSummary);
+    streamPreview.setVisibility(liveSummary.isEmpty() ? View.GONE : View.VISIBLE);
+ }
  void refreshChat(){if(output==null||!page.equals("Agent"))return;android.text.SpannableStringBuilder b=new android.text.SpannableStringBuilder();for(int i=0;i<history.length();i++){JSONObject m=history.optJSONObject(i);if(m==null)continue;boolean user=m.optString("role").equals("user");int start=b.length();b.append(user?"YOU":"CODEBYTE").append("\n");b.setSpan(new android.text.style.ForegroundColorSpan(user?muted:accent),start,b.length(),33);b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),start,b.length(),33);b.append(m.optString("content")).append("\n\n");}if(busy)b.append("Working…");output.setText(b);output.setVisibility(b.length()==0?View.GONE:View.VISIBLE);quick.setVisibility(b.length()==0?View.VISIBLE:View.GONE);chatScroll.post(()->chatScroll.fullScroll(View.FOCUS_DOWN));}
  String renderHistory(){StringBuilder b=new StringBuilder();for(int i=0;i<history.length();i++){JSONObject m=history.optJSONObject(i);if(m!=null)b.append(m.optString("role").equals("user")?"YOU\n":"AGENT\n").append(m.optString("content")).append("\n\n");}return b.length()==0?"Ask me to inspect or modify your project. Configure an API first.":b.toString();}
  void settings() {
@@ -516,9 +534,24 @@ public class MainActivity extends Activity {
  File safe(String p)throws Exception{if(p==null||p.trim().isEmpty()||p.startsWith("/")||p.contains("\\"))throw new IOException("Invalid path");File f=new File(workspace,p).getCanonicalFile();if(!f.getPath().startsWith(workspace.getCanonicalPath()+File.separator))throw new IOException("Outside workspace");return f;}
  String read(File f)throws Exception{if(f.length()>250000)throw new IOException("File too large");return new String(Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8);}
  void write(File f,String s)throws Exception{byte[] bytes=s.getBytes(StandardCharsets.UTF_8);if(bytes.length>250000)throw new IOException("File too large");f.getParentFile().mkdirs();File temp=File.createTempFile(".pocket-write-",".tmp",f.getParentFile());try{Files.write(temp.toPath(),bytes);Files.move(temp.toPath(),f.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}finally{temp.delete();}}
- void collect(File dir,ArrayList<File> list){File[] a=dir.listFiles();if(a==null)return;Arrays.sort(a);for(File f:a){if(list.size()>=200)return;if(f.isDirectory())collect(f,list);else list.add(f);}}
+ void collect(File dir,ArrayList<File> list){if(Files.isSymbolicLink(dir.toPath()))return;File[] a=dir.listFiles();if(a==null)return;Arrays.sort(a);for(File f:a){if(list.size()>=200)return;if(Files.isSymbolicLink(f.toPath()))continue;if(f.isDirectory())collect(f,list);else list.add(f);}}
  String rel(File f){return workspace.toURI().relativize(f.toURI()).getPath();}
- void files(){page="Files";shell();body.addView(title("Project files",24));body.addView(caption("LOCAL WORKSPACE / "+projectId));gap(body,8);body.addView(button("Search workspace",()->searchWorkspace()));body.addView(button("Editor · "+integrations.editor().name,integrations::chooseEditor));body.addView(button("Project instructions",()->{try{edit(safe("SKILL.md"));}catch(Exception e){toast(e.getMessage());}}));body.addView(button("New file",()->{EditText p=field("","src/index.html");new AlertDialog.Builder(this).setTitle("File path").setView(p).setPositiveButton("Open",(d,w)->{try{edit(safe(p.getText().toString()));}catch(Exception e){toast(e.getMessage());}}).setNegativeButton("Cancel",null).show();}));body.addView(button("Export workspace ZIP",()->{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"CodeByte-project.zip");startActivityForResult(i,EXPORT_PROJECT);}));body.addView(button("Import file",()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK);}));ScrollView sc=new ScrollView(this);LinearLayout l=vertical();ArrayList<File> list=new ArrayList<>();collect(workspace,list);for(File f:list)l.addView(button(rel(f),()->edit(f)));sc.addView(l);body.addView(sc,new LinearLayout.LayoutParams(-1,0,1));}
+ void files(){page="Files";shell();body.addView(title("Project files",24));body.addView(caption("LOCAL WORKSPACE / "+projectId));gap(body,8);body.addView(button("Search workspace",()->searchWorkspace()));body.addView(button("Editor · "+integrations.editor().name,integrations::chooseEditor));body.addView(button("Project instructions",this::showProjectInstructions));body.addView(button("New file",()->{EditText p=field("","src/index.html");new AlertDialog.Builder(this).setTitle("File path").setView(p).setPositiveButton("Open",(d,w)->{try{edit(safe(p.getText().toString()));}catch(Exception e){toast(e.getMessage());}}).setNegativeButton("Cancel",null).show();}));body.addView(button("Export workspace ZIP",()->{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"CodeByte-project.zip");startActivityForResult(i,EXPORT_PROJECT);}));body.addView(button("Import file",()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK);}));ScrollView sc=new ScrollView(this);LinearLayout l=vertical();ArrayList<File> list=new ArrayList<>();collect(workspace,list);for(File f:list)l.addView(button(rel(f),()->edit(f)));sc.addView(l);body.addView(sc,new LinearLayout.LayoutParams(-1,0,1));}
+ void showProjectInstructions() {
+    String[] names = {ProjectGuidance.PRIMARY, ProjectGuidance.LEGACY};
+    new AlertDialog.Builder(this).setTitle("Project instructions")
+            .setMessage("Root guidance is sent to your selected model when you chat in this project. Keep keys and private data out. Guidance cannot grant tool permissions.")
+            .setPositiveButton("Edit AGENTS.md", (dialog, which) -> editProjectInstructions(names[0]))
+            .setNeutralButton("Edit SKILL.md", (dialog, which) -> editProjectInstructions(names[1]))
+            .setNegativeButton("Cancel", null).show();
+ }
+ void editProjectInstructions(String name) {
+    try {
+        edit(ProjectGuidance.pathFor(workspace, name).toFile());
+    } catch (Exception error) {
+        toast(error.getMessage());
+    }
+ }
  void addSyntax(EditText e){final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());final Runnable paint=()->{android.text.Editable v=e.getText();for(CodeSpan span:v.getSpans(0,v.length(),CodeSpan.class))v.removeSpan(span);if(v.length()>30000)return;String source=v.toString();java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?m)//[^\\n]*|#[^\\n]*|\\b(?:class|public|private|static|void|def|import|from|return|if|else|for|while|const|let|var|function|async|await|new|true|false|null|None)\\b|\\b[0-9]+(?:\\.[0-9]+)?\\b").matcher(source);int count=0;while(m.find()&&count++<1600){String word=m.group();int color=word.startsWith("//")||word.startsWith("#")?palette.comment:Character.isDigit(word.charAt(0))?palette.number:palette.keyword;v.setSpan(new CodeSpan(color),m.start(),m.end(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);}};e.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int before,int count){handler.removeCallbacks(paint);handler.postDelayed(paint,250);}public void afterTextChanged(android.text.Editable x){}});handler.post(paint);}
  static class CodeSpan extends android.text.style.ForegroundColorSpan{CodeSpan(int color){super(color);}}
  void searchWorkspace(){page="Files";shell();body.addView(title("Search workspace",24));EditText q=field("","Filename or code text");body.addView(q);gap(body,8);LinearLayout results=vertical();ScrollView scroll=new ScrollView(this);scroll.addView(results);Button go=primary("Search",()->{String term=q.getText().toString().trim().toLowerCase(Locale.ROOT);results.removeAllViews();if(term.isEmpty())return;ArrayList<File> list=new ArrayList<>();collect(workspace,list);int count=0;for(File f:list){if(count>=40)break;try{String path=rel(f);String content=read(f);if(path.toLowerCase(Locale.ROOT).contains(term)||content.toLowerCase(Locale.ROOT).contains(term)){results.addView(button(path,()->edit(f)));gap(results,5);count++;}}catch(Exception ignored){}}if(count==0)results.addView(caption("No matching files"));});body.addView(go);gap(body,8);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));}
@@ -599,6 +632,7 @@ public class MainActivity extends Activity {
         return;
     }
     integrations.clearAttachment();
+    liveSummary = "";
     busy = true;
     send.setText("Stop");
     send.setEnabled(true);
@@ -610,12 +644,14 @@ public class MainActivity extends Activity {
  void stopSession() {
     if (activeSession == null) return;
     activeSession.cancel();
+    showStreamPreview("");
     if (pendingToolApproval != null) pendingToolApproval.dismiss();
     if (send != null) send.setEnabled(false);
  }
  void endSession(AgentSession session, String message) {
     if (isDestroyed() || activeSession != session) return;
     activeSession = null;
+    liveSummary = "";
     busy = false;
     home();
     toast(message);
@@ -658,6 +694,7 @@ public class MainActivity extends Activity {
  String toolResult(JSONObject tool)throws Exception{String name=tool.optString("name"),arg=tool.optString("argument","");if(arg.length()>300)throw new IOException("Invalid argument");if(!Arrays.asList("read_file","list_files","search_files").contains(name))throw new IOException("Unknown tool");if(name.equals("read_file")){File f=safe(arg);if(!shareable(rel(f)))throw new IOException("Restricted path");if(!f.isFile())throw new IOException("File does not exist");String t=read(f);return t.substring(0,Math.min(t.length(),12000));}ArrayList<File> list=new ArrayList<>();collect(workspace,list);StringBuilder out=new StringBuilder();for(File f:list){String path=rel(f);if(!shareable(path))continue;if(name.equals("list_files")){out.append(path).append('\n');}else if(name.equals("search_files")){if(arg.isEmpty())throw new IOException("Empty search");String query=arg.toLowerCase(Locale.ROOT);try{String t=read(f);int i=t.toLowerCase(Locale.ROOT).indexOf(query);if(i>=0){out.append(path).append(": ").append(t.substring(Math.max(0,i-80),Math.min(t.length(),i+240))).append('\n');}else if(path.toLowerCase(Locale.ROOT).contains(query))out.append(path).append('\n');}catch(Exception ignored){}}else throw new IOException("Unknown tool");if(out.length()>=12000)break;}return out.substring(0,Math.min(12000,out.length()));}
  JSONObject decodeReply(String raw)throws Exception{String r=raw.trim();if(r.startsWith("```")&&r.lastIndexOf("```")>2)r=r.substring(r.indexOf('\n')+1,r.lastIndexOf("```"));return new JSONObject(r);}
  void finishReply(String reply, boolean requestAllowsEdits) {
+    liveSummary = "";
     busy = false;
     String content = reply;
     JSONArray edits = null;

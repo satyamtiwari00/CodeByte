@@ -1,10 +1,12 @@
 package com.pocketagent.app;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.IntConsumer;
+import java.util.function.Consumer;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -60,6 +62,11 @@ final class ModelGateway {
 
     static String complete(Profile profile, JSONArray messages, ApiTransport.RequestGroup group,
                            IntConsumer progress) throws Exception {
+        return complete(profile, messages, group, progress, null);
+    }
+
+    static String complete(Profile profile, JSONArray messages, ApiTransport.RequestGroup group,
+                           IntConsumer progress, Consumer<String> preview) throws Exception {
         Request request = encode(profile, messages);
         return ApiTransport.request(request.endpoint, "POST", request.headers, request.body.toString(), group,
                 (input, type, response) -> {
@@ -67,27 +74,50 @@ final class ModelGateway {
                         JSONObject packet = new JSONObject(ApiTransport.utf8(input, 1_000_000));
                         return profile.format == 3 ? profile.custom.extract(packet) : extract(profile.format, packet);
                     }
-                    if (profile.format == 3) throw new IOException("Custom providers must return JSON");
-                    StringBuilder result = new StringBuilder();
-                    long[] lastUpdate = {0};
-                    ApiTransport.events(input, group, event -> {
-                        if ("[DONE]".equals(event)) return true;
-                        JSONObject packet = new JSONObject(event);
-                        if (!packet.isNull("error") || "error".equals(packet.optString("type"))
-                                || "response.failed".equals(packet.optString("type"))) {
-                            throw new IOException("Model stream returned an error");
-                        }
-                        result.append(streamText(profile.format, packet));
-                        long now = System.nanoTime();
-                        if (now - lastUpdate[0] > 250_000_000L) {
-                            progress.accept(result.length());
-                            lastUpdate[0] = now;
-                        }
-                        return false;
-                    });
-                    if (result.length() == 0) throw new IOException("Empty model response");
-                    return result.toString();
+                    return readStream(profile.format, input, group, progress, profile.stream ? preview : null);
                 });
+    }
+
+    static String readStream(int format, InputStream input, ApiTransport.RequestGroup group,
+                             IntConsumer progress, Consumer<String> preview) throws Exception {
+        if (format == 3) throw new IOException("Custom providers must return JSON");
+        StringBuilder result = new StringBuilder();
+        long[] lastProgress = {0};
+        long[] lastPreview = {0};
+        String[] previous = {""};
+        ApiTransport.events(input, group, event -> {
+            if ("[DONE]".equals(event)) return true;
+            JSONObject packet = new JSONObject(event);
+            if (!packet.isNull("error") || "error".equals(packet.optString("type"))
+                    || "response.failed".equals(packet.optString("type"))) {
+                throw new IOException("Model stream returned an error");
+            }
+            String delta = streamText(format, packet);
+            if (delta.isEmpty()) return false;
+            result.append(delta);
+            long now = System.nanoTime();
+            if (lastProgress[0] == 0 || now - lastProgress[0] > 250_000_000L) {
+                group.check();
+                progress.accept(result.length());
+                lastProgress[0] = now;
+            }
+            // Do not wait out the throttle on a short opening fragment such as "{".
+            boolean findingStart = previous[0].isEmpty() && result.length() <= 128;
+            if (preview != null && (findingStart || lastPreview[0] == 0
+                    || now - lastPreview[0] > 250_000_000L)) {
+                group.check();
+                String summary = StreamingSummary.preview(result);
+                if (!summary.equals(previous[0])) {
+                    previous[0] = summary;
+                    preview.accept(summary);
+                }
+                lastPreview[0] = now;
+            }
+            return false;
+        });
+        group.check();
+        if (result.length() == 0) throw new IOException("Empty model response");
+        return result.toString();
     }
 
     static Request encode(Profile profile, JSONArray messages) throws Exception {
